@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Search, DollarSign, CreditCard, Smartphone, TrendingUp } from 'lucide-react'
+import { DollarSign, CreditCard, Smartphone, TrendingUp } from 'lucide-react'
+import SearchInput from '@/components/ui/SearchInput'
 import DataTable, { type TableRow } from '@/components/ui/DataTable'
 import Card from '@/components/ui/Card'
 import Loader from '@/components/ui/Loader'
@@ -46,8 +47,9 @@ export default function PaymentsPage() {
 
   const rows: TableRow[] = payments.map(p => ({
     id: p.id,
-    name: p.customerId || 'Customer',
-    phone: '—',
+    name: (p as any).Customer?.name || p.customerId || 'Customer',
+    phone: (p as any).Customer?.phone || '—',
+    email: (p as any).Customer?.email || '—',
     service: '—',
     stylist: '—',
     date: p.createdAt,
@@ -98,13 +100,7 @@ export default function PaymentsPage() {
 
       {/* Filters */}
       <div className="flex flex-col md:flex-row items-center gap-3">
-        <div className="relative flex-1 w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2" size={16} style={{ color: 'var(--text-secondary)' }} />
-          <input type="text" placeholder="Search payments..." value={searchTerm}
-            onChange={e => { setSearchTerm(e.target.value); handleSearch(e.target.value) }}
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-            style={{ border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-primary)' }} />
-        </div>
+        <SearchInput value={searchTerm} onChange={v => { setSearchTerm(v); handleSearch(v) }} placeholder="Search payments..." />
         {[
           { value: methodFilter, set: setMethodFilter, opts: [['all', 'All Methods'], ['cash', 'Cash'], ['card', 'Card'], ['upi', 'UPI']] },
           { value: statusFilter, set: setStatusFilter, opts: [['all', 'All Status'], ['completed', 'Completed'], ['pending', 'Pending'], ['failed', 'Failed'], ['refunded', 'Refunded']] },

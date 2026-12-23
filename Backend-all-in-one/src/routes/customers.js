@@ -4,6 +4,8 @@ const auth = require('../middleware/auth')
 const roleGuard = require('../middleware/roleGuard')
 
 const canMutate = roleGuard(['admin', 'manager', 'receptionist'])
+// Customer details (phone, email, history) are not visible to stylists
+const canRead = roleGuard(['admin', 'manager', 'receptionist'])
 
 /**
  * @openapi
@@ -36,7 +38,7 @@ const canMutate = roleGuard(['admin', 'manager', 'receptionist'])
  *       401: { description: Unauthorized }
  */
 router.use(auth)
-router.get('/', getAll)
+router.get('/', canRead, getAll)
 
 /**
  * @openapi
@@ -55,7 +57,7 @@ router.get('/', getAll)
  *       200: { description: Customer object }
  *       404: { description: Customer not found }
  */
-router.get('/:id', getOne)
+router.get('/:id', canRead, getOne)
 
 /**
  * @openapi
@@ -74,7 +76,7 @@ router.get('/:id', getOne)
  *       200: { description: List of past bookings and payments }
  *       404: { description: Customer not found }
  */
-router.get('/:id/history', getHistory)
+router.get('/:id/history', canRead, getHistory)
 
 /**
  * @openapi

@@ -87,6 +87,11 @@ routes.forEach(({ path, file }) => app.use(path, require(file)))
 
 app.get('/api/health', (req, res) => res.json({ status: 'OK', message: 'SalonPro API running' }))
 
+// Unknown routes -> JSON 404 (instead of Express' default HTML page)
+app.use((req, res) => {
+  res.status(404).json({ success: false, message: `Route ${req.method} ${req.originalUrl} not found` })
+})
+
 app.use(errorHandler)
 
 const PORT = process.env.PORT || 5000

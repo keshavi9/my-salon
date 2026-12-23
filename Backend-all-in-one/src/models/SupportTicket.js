@@ -19,6 +19,8 @@ const SupportTicket = sequelize.define('SupportTicket', {
   },
   description: { type: DataTypes.TEXT, allowNull: false },
   adminEmail: { type: DataTypes.STRING, allowNull: false },
+  // id of the user who opened the ticket (null for tickets created before this column existed)
+  createdBy: { type: DataTypes.UUID },
   // stored as JSON arrays
   attachments: { type: DataTypes.JSONB, defaultValue: [] },
   messages: { type: DataTypes.JSONB, defaultValue: [] },

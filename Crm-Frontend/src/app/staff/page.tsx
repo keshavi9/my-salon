@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Users, Plus, X, Loader2, AlertCircle, Save } from 'lucide-react'
 import Link from 'next/link'
 import DataTable from '@/components/ui/DataTable'
@@ -67,8 +68,8 @@ export default function StaffPage() {
       name: member.name,
       role: member.role,
       specialization: member.specialization ?? [],
-      phone: member.phone,
-      email: member.email,
+      phone: member.phone ?? '',
+      email: member.email ?? '',
       aadhaar: member.aadhaar ?? '',
       workingDays: (member as any).workingDays ?? [],
       commissionRate: member.commissionRate,
@@ -125,8 +126,8 @@ export default function StaffPage() {
       )}
 
       {/* Modal */}
-      {showForm && (
-        <div className="fixed inset-0 bg-background-secondary/50 flex items-center justify-center z-50 p-4" onClick={() => setShowForm(false)}>
+      {showForm && createPortal(
+        <div className="fixed inset-0 bg-background-secondary/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setShowForm(false)}>
           <div className="rounded-2xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
             style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}
             onClick={e => e.stopPropagation()}>
@@ -150,7 +151,7 @@ export default function StaffPage() {
                 ] as const).map(({ label, key, type, placeholder }) => (
                   <div key={key} className={key === 'email' || key === 'aadhaar' ? 'col-span-2' : ''}>
                     <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--text-secondary)' }}>{label}</label>
-                    <input type={type} required={label.includes('*')} placeholder={placeholder} value={(form as any)[key]}
+                    <input type={type} required={label.includes('*')} placeholder={placeholder} value={form[key]}
                       onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
                       className="w-full px-4 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent"
                       style={{ border: '1px solid var(--border)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
@@ -229,7 +230,8 @@ export default function StaffPage() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Staff Grid */}

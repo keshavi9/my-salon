@@ -1,11 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { CalendarCheck, Search, Filter } from 'lucide-react'
+import { CalendarCheck } from 'lucide-react'
+import SearchInput from '@/components/ui/SearchInput'
 import { useBookingStore } from '@/store/bookingStore'
 import { useLocationStore, BRANCHES } from '@/store/locationStore'
 import Link from 'next/link'
 import DataTable, { type TableRow } from '@/components/ui/DataTable'
+import CustomerHistoryModal, { type CustomerBooking } from '@/components/ui/CustomerHistoryModal'
+import KpiCards from '@/components/ui/KpiCards'
+import StatusFilter, { type StatusFilterKey } from '@/components/ui/StatusFilter'
 import { downloadInvoice } from '@/utils/invoiceDownload'
 import React from 'react'
 
@@ -17,7 +21,15 @@ export default function AdvBookingListPage() {
   const branch = BRANCHES.find(b => b.id === branchId) ?? BRANCHES[0]
 
   const [search, setSearch] = useState('')
-  const [filterStatus, setFilterStatus] = useState<'all' | 'completed' | 'pending'>('all')
+  const [filterStatus, setFilterStatus] = useState<StatusFilterKey>('all')
+  const [historyCustomer, setHistoryCustomer] = useState<{ name: string; phone: string; bookings: CustomerBooking[] } | null>(null)
+
+  // Status shown in the table badge, the KPI cards and the filter:
+  //   paid  → 'completed'  → green
+  //   unpaid → 'pending'   → amber
+  //   cancelled booking → 'cancelled' → red
+  const displayStatus = (b: (typeof bookings)[number]) =>
+    b.status === 'cancelled' ? 'cancelled' : b.paymentStatus === 'paid' ? 'completed' : 'pending'
 
   // ── Filter: appointments only ────────────────────────────────────────────
   const filtered = bookings.filter(b => {
@@ -27,23 +39,22 @@ export default function AdvBookingListPage() {
       b.customerName.toLowerCase().includes(search.toLowerCase()) ||
       b.customerPhone.includes(search)
 
-    const matchStatus =
-      filterStatus === 'all' ||
-      (filterStatus === 'completed' && b.paymentStatus === 'paid') ||
-      (filterStatus === 'pending' && b.paymentStatus !== 'paid')
+    const matchStatus = filterStatus === 'all' || displayStatus(b) === filterStatus
 
     return matchSearch && matchStatus
   })
 
   // ── Stats ────────────────────────────────────────────────────────────────
-  const totalRevenue = filtered
-    .filter(b => b.paymentStatus === 'paid')
-    .reduce((s, b) => s + b.totalAmount, 0)
+  const kpi = {
+    total: filtered.length,
+    pending: filtered.filter(b => displayStatus(b) === 'pending').length,
+    completed: filtered.filter(b => displayStatus(b) === 'completed').length,
+    cancelled: filtered.filter(b => displayStatus(b) === 'cancelled').length,
+    revenue: filtered
+      .filter(b => displayStatus(b) === 'completed')
+      .reduce((sum, b) => sum + b.totalAmount, 0),
+  }
 
-  // ── Map to DataTable rows ────────────────────────────────────────────────
-  // "status" badge shows payment status so it is colour-coded:
-  //   paid  → 'completed'  → green
-  //   unpaid → 'pending'   → amber
   const rows: TableRow[] = filtered.map(b => ({
     id: b.id,
     name: b.customerName || 'Unknown',
@@ -55,15 +66,42 @@ export default function AdvBookingListPage() {
     time: b.time,
     amount: b.totalAmount,
     // Show payment status as the coloured status badge
-    status: b.paymentStatus === 'paid' ? 'completed' : 'pending',
-    paymentMethod: b.paymentMethod,
+    status: displayStatus(b),
+    // Show payment method only when payment is completed; '—' when pending
+    paymentMethod: b.paymentStatus === 'paid' ? (b.paymentMethod || 'cash') : '—',
     // Extra fields
     bookingType: b.type,
     duration: b.totalDuration,
     notes: b.notes,
     // Keep raw paymentStatus for the edit modal
-    paymentStatus: b.paymentStatus === 'paid' ? 'completed' : 'pending',
+    paymentStatus: displayStatus(b),
   }))
+
+  // ── Open customer appointment history (same modal as Billing list / Clients) ──
+  const handleNameClick = (row: TableRow) => {
+    const customerBookings: CustomerBooking[] = bookings
+      .filter(b => b.customerPhone === row.phone)
+      .map(b => ({
+        id: b.id,
+        date: b.date || b.createdAt,
+        time: b.time,
+        service: b.services.map(s => s.name).join(', ') || '—',
+        stylist: b.services[0]?.staffName || 'Unassigned',
+        amount: b.totalAmount,
+        totalAmount: b.totalAmount,
+        status: b.status,
+        paymentStatus: displayStatus(b),
+        paymentMethod: b.paymentMethod,
+        notes: b.notes,
+        createdAt: b.createdAt,
+        bookedOn: b.bookedOn,
+        customerName: b.customerName,
+        customerPhone: b.customerPhone,
+        customerEmail: b.customerEmail,
+        services: b.services.map(s => ({ serviceId: s.id, serviceName: s.name, price: s.price, quantity: s.quantity })),
+      }))
+    setHistoryCustomer({ name: row.name, phone: row.phone, bookings: customerBookings })
+  }
 
   // ── Invoice download ─────────────────────────────────────────────────────
   const handleDownload = (row: TableRow) => {
@@ -97,18 +135,29 @@ export default function AdvBookingListPage() {
     })
   }
 
-  // ── Edit: allow changing payment status ──────────────────────────────────
+  // ── Edit: allow changing status and payment status ───────────────────────
   const handleEdit = (original: TableRow, updated: TableRow) => {
-    // Resolve the new paymentStatus from the edit modal value
-    const rawPaymentStatus = String(updated.paymentStatus ?? updated.status ?? '')
+    const rawStatus = String(updated.status ?? updated.paymentStatus ?? '').toLowerCase()
     const newPaymentStatus: 'paid' | 'unpaid' =
-      rawPaymentStatus === 'completed' ? 'paid' : 'unpaid'
+      rawStatus === 'completed' ? 'paid' : 'unpaid'
+
+    // Map UI status values to BookingStatus store type
+    const statusMap: Record<string, 'pending' | 'completed' | 'cancelled'> = {
+      pending: 'pending',
+      confirmed: 'pending',
+      'in-progress': 'pending',
+      completed: 'completed',
+      cancelled: 'cancelled',
+      'no-show': 'cancelled',
+    }
+    const mappedStatus = statusMap[rawStatus]
 
     updateBooking(original.id, {
       customerName: updated.name,
       customerPhone: updated.phone,
       customerEmail: updated.email,
       paymentStatus: newPaymentStatus,
+      ...(mappedStatus ? { status: mappedStatus } : {}),
     })
   }
 
@@ -140,64 +189,26 @@ export default function AdvBookingListPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {[
-          { label: 'Total',     value: filtered.length,                                            color: 'var(--accent)' },
-          { label: 'Completed', value: filtered.filter(b => b.paymentStatus === 'paid').length,    color: 'var(--success)' },
-          { label: 'Pending',   value: filtered.filter(b => b.paymentStatus !== 'paid').length,    color: 'var(--warning)' },
-          { label: 'Revenue',   value: `Rs. ${totalRevenue.toLocaleString('en-IN')}`,              color: '#3B82F6' },
-        ].map(s => (
-          <div
-            key={s.label}
-            className="rounded-2xl border border-border bg-background-secondary p-4 dark:bg-background"
-          >
-            <p className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>{s.label}</p>
-            <p className="mt-1 text-xl font-bold" style={{ color: s.color }}>{s.value}</p>
-          </div>
-        ))}
-      </div>
+      <KpiCards values={kpi} />
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        {/* Search */}
-        <div className="relative flex-1 min-w-[200px]">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-secondary)' }} />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search by name or phone…"
-            className="w-full rounded-xl border bg-background-secondary py-2.5 pl-9 pr-3 text-sm outline-none focus:ring-2 dark:bg-background"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-primary)', ['--tw-ring-color' as string]: 'var(--accent)' }}
-          />
-        </div>
-
-        {/* Status filter buttons */}
-        <div className="flex items-center gap-1 rounded-xl border border-border bg-background-secondary p-1 dark:bg-background">
-          <Filter size={13} className="ml-2" style={{ color: 'var(--text-secondary)' }} />
-          {(['all', 'completed', 'pending'] as const).map(s => (
-            <button
-              key={s}
-              onClick={() => setFilterStatus(s)}
-              className="rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition"
-              style={{
-                background: filterStatus === s ? 'var(--accent)' : 'transparent',
-                color: filterStatus === s ? 'var(--bg-secondary)' : 'var(--text-secondary)',
-              }}
-            >
-              {s.charAt(0).toUpperCase() + s.slice(1)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Table */}
+      {/* Table — search, status filter and Export share one line */}
       <DataTable
         rows={rows}
+        toolbar={
+          <>
+            {/* Search */}
+            <SearchInput value={search} onChange={setSearch} placeholder="Search by name or phone…" />
+
+            {/* Status filter — shared component */}
+            <StatusFilter className="ml-auto" value={filterStatus} onChange={setFilterStatus} />
+          </>
+        }
         onDownload={handleDownload}
+        onNameClick={handleNameClick}
         onSendMsg={row => alert(`Send message to ${row.phone}`)}
         onEdit={handleEdit}
         onDelete={handleDelete}
-        statusOptions={['pending', 'completed']}
+        statusOptions={['pending', 'completed', 'cancelled']}
         extraFields={[
           { key: 'bookingType', label: 'Booking Type' },
           { key: 'duration',    label: 'Duration (min)' },
@@ -205,6 +216,16 @@ export default function AdvBookingListPage() {
         ]}
         emptyMessage="No bookings found. Try adjusting your filters."
       />
+
+      {/* Customer appointment history modal */}
+      {historyCustomer && (
+        <CustomerHistoryModal
+          customerName={historyCustomer.name}
+          customerPhone={historyCustomer.phone}
+          bookings={historyCustomer.bookings}
+          onClose={() => setHistoryCustomer(null)}
+        />
+      )}
     </div>
   )
 }

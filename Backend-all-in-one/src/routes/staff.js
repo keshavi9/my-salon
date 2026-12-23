@@ -4,6 +4,8 @@ const auth = require('../middleware/auth')
 const roleGuard = require('../middleware/roleGuard')
 
 const canMutate = roleGuard(['admin', 'manager'])
+// A schedule lists customer names and phone numbers — not for stylists
+const canViewSchedule = roleGuard(['admin', 'manager', 'receptionist'])
 
 /**
  * @openapi
@@ -66,7 +68,7 @@ router.get('/:id', getOne)
  *       200: { description: Array of bookings for the given staff and date }
  *       404: { description: Staff not found }
  */
-router.get('/:id/schedule', getSchedule)
+router.get('/:id/schedule', canViewSchedule, getSchedule)
 
 /**
  * @openapi

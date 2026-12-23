@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { User, Mail, Phone, MapPin, Calendar, Check, Camera, RefreshCw, X } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { validateEmail, validatePhone, sanitizeInput } from '@/utils/helpers'
@@ -155,12 +156,12 @@ export default function ProfileSettingsPage() {
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
         {/* Left Column: Avatar & Account Metadata Card */}
         <div className="xl:col-span-1 space-y-6">
-          <Card className="text-center relative overflow-hidden flex flex-col items-center py-8">
+          <Card className="text-center relative overflow-hidden py-8">
             {/* Header background accents */}
             <div className={`absolute top-0 left-0 w-full h-2 bg-gradient-to-r ${getGradientClass()}`} />
             
             {/* Circular Avatar */}
-            <div className="relative group mt-2 mb-4">
+            <div className="relative group mx-auto mt-2 mb-4 w-fit">
               <div 
                 className={`w-28 h-28 rounded-full flex items-center justify-center text-white text-4xl font-extrabold shadow-lg transition-transform duration-300 group-hover:scale-102 bg-gradient-to-br ${getGradientClass()}`}
                 style={getAvatarStyle()}
@@ -259,7 +260,7 @@ export default function ProfileSettingsPage() {
 
                 {/* Date of Birth */}
                 <div className="relative">
-                  <label className="block text-sm font-semibold text-text-secondary dark:text-text-secondary mb-2">
+                  <label className="block text-xs font-semibold mb-1.5 tracking-wide" style={{ color: 'var(--text-secondary)' }}>
                     Date of Birth
                   </label>
                   <div className="relative">
@@ -275,7 +276,7 @@ export default function ProfileSettingsPage() {
 
               {/* Gender Radio Card Grid */}
               <div className="space-y-2">
-                <label className="block text-sm font-semibold text-text-secondary dark:text-text-secondary">
+                <label className="block text-xs font-semibold mb-1.5 tracking-wide" style={{ color: 'var(--text-secondary)' }}>
                   Gender Identification
                 </label>
                 <div className="grid grid-cols-3 gap-3">
@@ -302,7 +303,7 @@ export default function ProfileSettingsPage() {
 
               {/* Home Address */}
               <div>
-                <label className="block text-sm font-semibold text-text-secondary dark:text-text-secondary mb-2">
+                <label className="block text-xs font-semibold mb-1.5 tracking-wide" style={{ color: 'var(--text-secondary)' }}>
                   Permanent Address
                 </label>
                 <textarea
@@ -340,9 +341,9 @@ export default function ProfileSettingsPage() {
       </div>
 
       {/* Avatar Presets / Custom Upload Selection Modal */}
-      {showAvatarModal && (
+      {showAvatarModal && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background-secondary/60 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-md bg-background-secondary dark:bg-background-secondary rounded-2xl overflow-hidden shadow-2xl border border-border dark:border-border">
+          <div className="w-full max-w-md bg-background-secondary dark:bg-background-secondary max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl border border-border dark:border-border">
             {/* Modal Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-border dark:border-border">
               <h4 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>Customize Profile Photo</h4>
@@ -429,7 +430,8 @@ export default function ProfileSettingsPage() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

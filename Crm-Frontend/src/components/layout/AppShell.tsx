@@ -13,11 +13,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuthStore()
   const isAuthPage = pathname?.startsWith('/auth')
   const [hydrated, setHydrated] = useState(false)
+  const [navOpen, setNavOpen] = useState(false)
 
   // Wait for Zustand to rehydrate from localStorage before making any auth decision
   useEffect(() => { setHydrated(true) }, [])
 
   const { theme } = useThemeStore()
+
+  // Close the mobile sidebar drawer whenever the route changes
+  useEffect(() => { setNavOpen(false) }, [pathname])
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -47,11 +51,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
-      <Sidebar />
-      <div className="flex-1 ml-64 flex flex-col">
-        <Header />
+      <Sidebar open={navOpen} onClose={() => setNavOpen(false)} />
+      {navOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
+          onClick={() => setNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+      <div className="flex-1 min-w-0 lg:ml-64 flex flex-col">
+        <Header onMenuClick={() => setNavOpen(true)} />
         <main
-          className="flex-1 px-6 py-6"
+          className="flex-1 min-w-0 px-3 py-4 sm:px-6 sm:py-6"
           style={{ background: 'var(--bg)', minHeight: 'calc(100vh - 64px)' }}
         >
           {children}

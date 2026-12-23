@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Calendar, CalendarDays, ChevronDown, Users, UserPlus,
   UserCog, Scissors, Package, TrendingUp, BarChart2, CreditCard, Tag,
   Percent, Bell, Settings, List, LayoutGrid, UserCircle, Gift, Star,
-  UserSearch, Wallet, FileText, LifeBuoy, HelpCircle, type LucideIcon,
+  UserSearch, Wallet, FileText, LifeBuoy, HelpCircle, X, type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/utils/helpers'
 
@@ -18,7 +18,7 @@ const navItems: NavItem[] = [
   {
     name: 'Bookings', icon: Calendar, prefix: '/booking',
     items: [
-      { name: 'Invoices', href: '/booking/walkin', icon: UserPlus },
+      { name: 'Booking', href: '/booking/walkin', icon: UserPlus },
       { name: 'Calendar', href: '/booking/calendar', icon: CalendarDays },
       { name: 'Billing History', href: '/booking/list', icon: List },
       { name: 'Booking List', href: '/booking/adv-booking-list', icon: LayoutGrid },
@@ -87,7 +87,7 @@ const navItems: NavItem[] = [
   },
 ]
 
-export default function Sidebar() {
+export default function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname()
   const [openMap, setOpenMap] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(navItems.map(n => [n.name, pathname.startsWith(n.prefix)]))
@@ -98,7 +98,10 @@ export default function Sidebar() {
 
   return (
     <aside
-      className="fixed left-0 top-0 h-full w-64 flex flex-col z-50"
+      className={cn(
+        'fixed left-0 top-0 h-full w-64 flex flex-col z-50 transition-transform duration-200 lg:translate-x-0',
+        open ? 'translate-x-0' : '-translate-x-full'
+      )}
       style={{
         background: 'var(--sidebar-bg)',
         borderRight: '1px solid var(--sidebar-border)',
@@ -107,7 +110,7 @@ export default function Sidebar() {
     >
       {/* Logo */}
       <div
-        className="h-16 flex items-center px-5 shrink-0"
+        className="h-16 flex items-center justify-between px-5 shrink-0"
         style={{
           background: 'var(--bg-secondary)',
           borderBottom: '1px solid var(--sidebar-border)',
@@ -129,6 +132,15 @@ export default function Sidebar() {
             </p>
           </div>
         </Link>
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex h-9 w-9 items-center justify-center rounded-xl lg:hidden"
+          style={{ color: 'var(--text-secondary)' }}
+          aria-label="Close menu"
+        >
+          <X size={18} />
+        </button>
       </div>
 
       {/* Nav */}

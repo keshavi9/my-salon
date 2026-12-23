@@ -5,7 +5,7 @@ const Customer = sequelize.define('Customer', {
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
   name: { type: DataTypes.STRING, allowNull: false },
   phone: { type: DataTypes.STRING, allowNull: false, unique: true },
-  email: { type: DataTypes.STRING },
+  email: { type: DataTypes.STRING, unique: false },
   gender: { type: DataTypes.ENUM('male', 'female', 'other') },
   dateOfBirth: { type: DataTypes.DATEONLY },
   address: { type: DataTypes.TEXT },

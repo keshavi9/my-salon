@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { LifeBuoy, Plus, Search, AlertCircle, Clock, CheckCircle, XCircle, MessageSquare, Calendar, Loader } from 'lucide-react'
+import { LifeBuoy, Plus, AlertCircle, Clock, CheckCircle, XCircle, MessageSquare, Calendar, Loader } from 'lucide-react'
+import SearchInput from '@/components/ui/SearchInput'
 import api from '@/lib/api'
 import type { SupportTicket, TicketStats } from '@/types'
 
@@ -117,16 +118,7 @@ export default function SupportPage() {
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-secondary" size={18} />
-          <input
-            type="text"
-            placeholder="Search tickets by ID or subject..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-xl border border-border bg-background-secondary py-2.5 pl-11 pr-4 text-sm transition focus:border-accent-dark focus:outline-none dark:border-border dark:bg-background-secondary/[0.04]"
-          />
-        </div>
+        <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Search tickets by ID or subject..." />
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}

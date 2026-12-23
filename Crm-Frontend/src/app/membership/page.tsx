@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CreditCard, Plus, Trash2, Edit2, X, Save } from 'lucide-react'
 
 const initialPlans = [
@@ -69,9 +70,9 @@ export default function MembershipPage() {
         ))}
       </div>
 
-      {showModal && (
+      {showModal && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background-secondary/50 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl p-6 shadow-2xl bg-background-secondary dark:bg-background-secondary border border-border dark:border-border">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl p-6 shadow-2xl bg-background-secondary dark:bg-background-secondary border border-border dark:border-border">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-base font-bold text-text-primary dark:text-text-primary">{editId !== null ? 'Edit Plan' : 'Add Plan'}</h2>
               <button onClick={() => setShowModal(false)} className="p-1.5 rounded-lg text-text-secondary hover:bg-hover dark:hover:bg-background-secondary transition"><X size={16} /></button>
@@ -90,7 +91,8 @@ export default function MembershipPage() {
               <button onClick={handleSave} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-accent hover:bg-salon-900 text-white text-sm font-semibold transition"><Save size={14} /> {editId !== null ? 'Update' : 'Save'}</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

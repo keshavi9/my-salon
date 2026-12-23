@@ -3,8 +3,8 @@ const Customer = require('../models/Customer')
 const Staff = require('../models/Staff')
 const Payment = require('../models/Payment')
 
-Booking.belongsTo(Customer, { foreignKey: 'customerId' })
-Booking.belongsTo(Staff, { foreignKey: 'staffId' })
+Booking.belongsTo(Customer, { foreignKey: 'customerId', as: 'customer' })
+Booking.belongsTo(Staff, { foreignKey: 'staffId', as: 'staff' })
 Customer.hasMany(Booking, { foreignKey: 'customerId' })
 Staff.hasMany(Booking, { foreignKey: 'staffId' })
 

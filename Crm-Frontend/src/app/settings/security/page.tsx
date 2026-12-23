@@ -92,7 +92,7 @@ export default function SecuritySettingsPage() {
   const strengthInfo = getStrengthLabel()
 
   return (
-    <div className="max-w-2xl">
+    <div>
       {/* Alert Banner */}
       {success && (
         <div className="mb-6 flex items-center gap-3 p-4 rounded-2xl bg-success-bg dark:bg-emerald-950/30 border border-success-border dark:border-emerald-900 text-emerald-800 dark:text-success-text animate-fadeIn shadow-sm">
@@ -122,7 +122,7 @@ export default function SecuritySettingsPage() {
             <button
               type="button"
               onClick={() => setShowCurrent(!showCurrent)}
-              className="absolute right-3.5 top-9.5 text-text-secondary hover:text-text-secondary dark:text-text-secondary dark:hover:text-text-secondary transition-colors"
+              className="absolute right-3.5 top-[34px] text-text-secondary hover:text-text-secondary dark:text-text-secondary dark:hover:text-text-secondary transition-colors"
             >
               {showCurrent ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
@@ -142,7 +142,7 @@ export default function SecuritySettingsPage() {
             <button
               type="button"
               onClick={() => setShowNew(!showNew)}
-              className="absolute right-3.5 top-9.5 text-text-secondary hover:text-text-secondary dark:text-text-secondary dark:hover:text-text-secondary transition-colors"
+              className="absolute right-3.5 top-[34px] text-text-secondary hover:text-text-secondary dark:text-text-secondary dark:hover:text-text-secondary transition-colors"
             >
               {showNew ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
@@ -196,7 +196,7 @@ export default function SecuritySettingsPage() {
             <button
               type="button"
               onClick={() => setShowConfirm(!showConfirm)}
-              className="absolute right-3.5 top-9.5 text-text-secondary hover:text-text-secondary dark:text-text-secondary dark:hover:text-text-secondary transition-colors"
+              className="absolute right-3.5 top-[34px] text-text-secondary hover:text-text-secondary dark:text-text-secondary dark:hover:text-text-secondary transition-colors"
             >
               {showConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>

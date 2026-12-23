@@ -1,6 +1,19 @@
 const router = require('express').Router()
 const { register, login, me, forgotPassword, resetPassword, changePassword } = require('../controllers/authController')
 const auth = require('../middleware/auth')
+const rateLimit = require('express-rate-limit')
+
+// Stricter limit for credential endpoints (brute-force / email-bombing protection).
+// Successful requests are not counted, so normal users are not locked out.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  limit: 10,                // 10 failed attempts per IP per window
+  skipSuccessfulRequests: true,
+  message: {
+    success: false,
+    message: 'Too many attempts, please try again in 15 minutes.',
+  },
+})
 
 /**
  * @openapi
@@ -71,7 +84,7 @@ router.post('/register', register)
  *         description: Login successful — returns JWT
  *       401: { description: Invalid credentials or deactivated account }
  */
-router.post('/login', login)
+router.post('/login', authLimiter, login)
 
 /**
  * @openapi
@@ -107,7 +120,7 @@ router.get('/me', auth, me)
  *     responses:
  *       200: { description: Reset link sent (or silently no-op if email not found) }
  */
-router.post('/forgot-password', forgotPassword)
+router.post('/forgot-password', authLimiter, forgotPassword)
 
 /**
  * @openapi
@@ -130,7 +143,7 @@ router.post('/forgot-password', forgotPassword)
  *       200: { description: Password reset successful }
  *       400: { description: Invalid or expired token }
  */
-router.post('/reset-password', resetPassword)
+router.post('/reset-password', authLimiter, resetPassword)
 
 /**
  * @openapi

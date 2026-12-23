@@ -4,6 +4,8 @@ const auth = require('../middleware/auth')
 const roleGuard = require('../middleware/roleGuard')
 
 const canMutate = roleGuard(['admin', 'manager', 'receptionist'])
+// Payment records are not visible to stylists
+const canRead = roleGuard(['admin', 'manager', 'receptionist'])
 
 /**
  * @openapi
@@ -32,7 +34,7 @@ const canMutate = roleGuard(['admin', 'manager', 'receptionist'])
  *       401: { description: Unauthorized }
  */
 router.use(auth)
-router.get('/', getAll)
+router.get('/', canRead, getAll)
 
 /**
  * @openapi
@@ -51,7 +53,7 @@ router.get('/', getAll)
  *       200: { description: Payment object with linked customer and booking }
  *       404: { description: Payment not found }
  */
-router.get('/:id', getOne)
+router.get('/:id', canRead, getOne)
 
 /**
  * @openapi

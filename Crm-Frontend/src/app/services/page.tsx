@@ -1,7 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Scissors, Plus, Search, Clock, Star, X, Save } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Scissors, Plus, Clock, Star, X, Save } from 'lucide-react'
+import SearchInput from '@/components/ui/SearchInput'
 import ImageCapture from '@/components/ui/ImageCapture'
 import VerticalCard from '@/components/ui/VerticalCard'
 import api from '@/lib/api'
@@ -110,12 +112,7 @@ export default function ServicesPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-secondary)' }} />
-          <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search services…"
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-            style={{ border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-primary)' }} />
-        </div>
+        <SearchInput value={search} onChange={setSearch} placeholder="Search services…" />
         <div className="flex gap-2 flex-wrap">
           {CATEGORIES.map(cat => (
             <button key={cat} onClick={() => setCategory(cat)}
@@ -184,9 +181,9 @@ export default function ServicesPage() {
       )}
 
       {/* Modal */}
-      {showModal && (
+      {showModal && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background-secondary/50 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl p-6 shadow-2xl" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl p-6 shadow-2xl" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>{editId !== null ? 'Edit Service' : 'Add New Service'}</h2>
               <button onClick={handleClose} className="p-1.5 rounded-lg transition" style={{ color: 'var(--text-secondary)' }}
@@ -236,7 +233,8 @@ export default function ServicesPage() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

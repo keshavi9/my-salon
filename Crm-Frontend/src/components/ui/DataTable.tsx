@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
   MoreVertical, Download, Eye, Edit2, MessageSquare, Trash2,
   Phone, Mail, X, ChevronDown, AlertTriangle,
@@ -48,10 +49,13 @@ interface DataTableProps {
   onEdit?: (row: TableRow, updated: TableRow) => void
   onCustomEdit?: (row: TableRow) => void
   onDelete?: (row: TableRow) => void
+  onNameClick?: (row: TableRow) => void
   /** Extra fields to show in View/Edit modals beyond the standard columns */
   extraFields?: { key: string; label: string; type?: 'text' | 'select'; options?: string[] }[]
   statusOptions?: string[]
   emptyMessage?: string
+  /** Search / filters shown on the same line as the Export button */
+  toolbar?: ReactNode
 }
 
 // ─── Status badge helper ───────────────────────────────────────────────────────
@@ -66,7 +70,7 @@ function statusClass(status: string) {
     return 'bg-accent-light text-accent border border-border dark:bg-violet-900/20 dark:text-violet-300 dark:border-violet-800'
   if (['pending', 'partial', 'partially_paid', 'break', 'unpaid', 'pay-later', 'pay later'].includes(s))
     return 'bg-warning-bg text-warning-text border border-warning-border dark:bg-warning-bg dark:text-warning-text dark:border-warning-border'
-  if (['cancelled', 'failed', 'error', 'refunded'].includes(s))
+  if (['cancelled', 'failed', 'error', 'refunded', 'no-show'].includes(s))
     return 'bg-danger-bg text-danger border border-danger-border dark:bg-danger-bg dark:text-danger-text dark:border-danger-border'
   return 'bg-hover text-text-secondary border border-border dark:bg-background-secondary/50 dark:text-text-secondary dark:border-border'
 }
@@ -94,15 +98,64 @@ interface ActionMenuProps {
 
 function ActionMenu({ row, onView, onEdit, onDelete }: ActionMenuProps) {
   const [open, setOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const [pos, setPos] = useState({ top: 0, bottom: 0, right: 0, openUpwards: false })
+  const btnRef = useRef<HTMLButtonElement>(null)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+    setMounted(true)
   }, [])
+
+  const updatePosition = () => {
+    if (!btnRef.current) return
+    const rect = btnRef.current.getBoundingClientRect()
+    const menuHeight = 135
+    const spaceBelow = window.innerHeight - rect.bottom
+    const spaceAbove = rect.top
+    const openUpwards = spaceBelow < menuHeight && spaceAbove >= menuHeight
+
+    setPos({
+      top: rect.bottom + 4,
+      bottom: window.innerHeight - rect.top + 4,
+      right: Math.max(8, window.innerWidth - rect.right),
+      openUpwards,
+    })
+  }
+
+  const handleOpen = () => {
+    updatePosition()
+    setOpen(v => !v)
+  }
+
+  useEffect(() => {
+    if (!open) return
+
+    const handleClose = () => setOpen(false)
+    const handleMouseDown = (e: MouseEvent) => {
+      if (
+        ref.current && !ref.current.contains(e.target as Node) &&
+        btnRef.current && !btnRef.current.contains(e.target as Node)
+      ) {
+        setOpen(false)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+
+    document.addEventListener('mousedown', handleMouseDown)
+    document.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('scroll', handleClose, true)
+    window.addEventListener('resize', handleClose)
+
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown)
+      document.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('scroll', handleClose, true)
+      window.removeEventListener('resize', handleClose)
+    }
+  }, [open])
 
   const items = [
     { icon: <Eye size={13} />, label: 'View Details', action: onView, show: true },
@@ -111,9 +164,10 @@ function ActionMenu({ row, onView, onEdit, onDelete }: ActionMenuProps) {
   ]
 
   return (
-    <div ref={ref} className="relative">
+    <div className="relative">
       <button
-        onClick={() => setOpen(v => !v)}
+        ref={btnRef}
+        onClick={handleOpen}
         className="w-8 h-8 flex items-center justify-center rounded-lg transition-colors hover:bg-hover"
         style={{ color: 'var(--text-secondary)' }}
         aria-label="Actions"
@@ -121,10 +175,20 @@ function ActionMenu({ row, onView, onEdit, onDelete }: ActionMenuProps) {
         <MoreVertical size={16} />
       </button>
 
-      {open && (
+      {open && mounted && typeof document !== 'undefined' && createPortal(
         <div
-          className="absolute right-0 z-50 mt-1 w-44 rounded-xl shadow-lg overflow-hidden"
-          style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}
+          ref={ref}
+          className="fixed w-44 rounded-xl shadow-2xl overflow-hidden"
+          style={{
+            ...(pos.openUpwards
+              ? { bottom: `${pos.bottom}px` }
+              : { top: `${pos.top}px` }),
+            right: `${pos.right}px`,
+            zIndex: 99999,
+            background: 'var(--bg-secondary)',
+            border: '1px solid var(--border)',
+            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.25), 0 10px 10px -5px rgba(0, 0, 0, 0.15)',
+          }}
         >
           {items.filter(i => i.show).map(item => (
             <button
@@ -137,7 +201,8 @@ function ActionMenu({ row, onView, onEdit, onDelete }: ActionMenuProps) {
               {item.label}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )
@@ -145,8 +210,7 @@ function ActionMenu({ row, onView, onEdit, onDelete }: ActionMenuProps) {
 
 // ─── View Modal ───────────────────────────────────────────────────────────────
 
-function ViewModal({ row, extraFields,
-    statusOptions, onClose }: { row: TableRow; extraFields?: DataTableProps['extraFields']; onClose: () => void }) {
+function ViewModal({ row, extraFields, onClose }: { row: TableRow; extraFields?: DataTableProps['extraFields']; onClose: () => void }) {
   const standard = [
     { label: 'Name', value: row.name },
     { label: 'Phone', value: row.phone },
@@ -195,10 +259,23 @@ function EditModal({ row, extraFields, statusOptions, onClose, onSave }: {
   onClose: () => void
   onSave: (updated: TableRow) => void
 }) {
-  const [form, setForm] = useState<TableRow>({ ...row })
+  // Normalise the date to YYYY-MM-DD so <input type="date"> renders correctly.
+  // DB dates arrive as ISO strings like "2026-07-15T00:00:00.000Z".
+  const normaliseRow = (r: TableRow): TableRow => ({
+    ...r,
+    date: r.date ? String(r.date).slice(0, 10) : '',
+  })
+
+  const [form, setForm] = useState<TableRow>(normaliseRow(row))
 
   const set = (key: string, value: string | number) =>
-    setForm(prev => ({ ...prev, [key]: value }))
+    setForm(prev => {
+      const next = { ...prev, [key]: value }
+      // Keep paymentStatus in sync with status so callers can read either
+      if (key === 'status') next.paymentStatus = value as string
+      if (key === 'paymentStatus') next.status = value as string
+      return next
+    })
 
   // Default status options: pending and completed
   const baseStatusOptions = statusOptions && statusOptions.length > 0
@@ -223,7 +300,7 @@ function EditModal({ row, extraFields, statusOptions, onClose, onSave }: {
     { key: 'time', label: 'Time', type: 'time' },
     { key: 'amount', label: 'Amount', type: 'number' },
     { key: 'status', label: 'Status', type: 'select', options: resolvedStatusOptions },
-    { key: 'paymentMethod', label: 'Payment Method' },
+    { key: 'paymentMethod', label: 'Payment Method', type: 'select', options: ['cash', 'card', 'upi', 'wallet'] },
   ]
 
   return (
@@ -352,13 +429,13 @@ function ModalShell({ title, onClose, children, size = 'md' }: {
     return () => { document.body.style.overflow = ''; document.removeEventListener('keydown', esc) }
   }, [onClose])
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-background-secondary/50 backdrop-blur-sm" onClick={onClose} />
-      <div className={`relative w-full ${maxW} rounded-2xl shadow-2xl max-h-[90vh] overflow-y-auto`}
+      <div className={`relative flex w-full ${maxW} max-h-[90vh] flex-col overflow-hidden rounded-2xl shadow-2xl`}
         style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-xl)' }}>
-        <div className="h-0.5 bg-gradient-to-r from-accent to-fuchsia-600" />
-        <div className="flex items-center justify-between px-6 py-4" style={{ borderBottom: '1px solid var(--border)' }}>
+        <div className="h-0.5 shrink-0 bg-gradient-to-r from-accent to-fuchsia-600" />
+        <div className="flex shrink-0 items-center justify-between px-4 py-4 sm:px-6" style={{ borderBottom: '1px solid var(--border)' }}>
           <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>{title}</h2>
           <button onClick={onClose}
             className="w-8 h-8 flex items-center justify-center rounded-lg transition-colors hover:bg-hover"
@@ -366,8 +443,89 @@ function ModalShell({ title, onClose, children, size = 'md' }: {
             <X size={18} />
           </button>
         </div>
-        <div className="p-6">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">{children}</div>
       </div>
+    </div>,
+    document.body
+  )
+}
+
+// ─── Date display helper (shared by the table and the mobile card) ───────────
+
+function displayDate(date: string) {
+  return date.includes('-') && !date.includes(' ') && !date.includes(',') ? formatDate(date) : date
+}
+
+// ─── Mobile card (shown instead of the table rows below the md breakpoint) ───
+
+interface RowCardProps {
+  row: TableRow
+  showPayment: boolean
+  showClientFrom: boolean
+  onNameClick?: (row: TableRow) => void
+  actions: ReactNode
+}
+
+function RowCard({ row, showPayment, showClientFrom, onNameClick, actions }: RowCardProps) {
+  const details: { label: string; value: string }[] = [
+    { label: 'Service', value: row.service },
+    { label: 'Stylist', value: row.stylist },
+    { label: 'Date & Time', value: row.time ? `${displayDate(row.date)}, ${row.time}` : displayDate(row.date) },
+    { label: 'Amount', value: row.amountLabel ?? formatCurrency(row.amount) },
+    ...(showPayment ? [{ label: 'Payment', value: row.paymentMethod || '—' }] : []),
+    ...(showClientFrom ? [{ label: 'Client From', value: String(row.clientFrom ?? '—') }] : []),
+  ]
+
+  return (
+    <div className="space-y-3 px-4 py-4" style={{ borderBottom: '1px solid var(--border)' }}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Avatar name={row.name} />
+          <div className="min-w-0">
+            {onNameClick ? (
+              <button
+                onClick={() => onNameClick(row)}
+                className="block truncate text-left text-sm font-semibold hover:underline"
+                style={{ color: 'var(--accent)' }}
+              >
+                {row.name}
+              </button>
+            ) : (
+              <p className="truncate text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{row.name}</p>
+            )}
+            {Number(row.totalVisits) > 1 && (
+              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-info-bg text-info-text border border-info-border">
+                Returning
+              </span>
+            )}
+          </div>
+        </div>
+        <span className={`inline-block shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize ${statusClass(row.status)}`}>
+          {row.status.replace(/_/g, ' ')}
+        </span>
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+          <Phone size={11} className="shrink-0" />
+          <span>{row.phone}</span>
+        </div>
+        <div className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
+          <Mail size={11} className="shrink-0" />
+          <span className="break-all">{row.email || '—'}</span>
+        </div>
+      </div>
+
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+        {details.map(d => (
+          <div key={d.label} className="min-w-0">
+            <dt className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>{d.label}</dt>
+            <dd className="mt-0.5 break-words text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{d.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="flex items-center justify-end gap-1">{actions}</div>
     </div>
   )
 }
@@ -384,14 +542,18 @@ export default function DataTable(props: DataTableProps) {
     onSendMsg,
     onEdit,
     onDelete,
+    onNameClick,
     extraFields,
     statusOptions,
     emptyMessage = 'No records found',
     headers,
+    toolbar,
   } = props
   const [modal, setModal] = useState<ModalState>(null)
   const [currentPage, setCurrentPage] = useState(1)
   const [showExportMenu, setShowExportMenu] = useState(false)
+  const [exportPos, setExportPos] = useState({ top: 0, right: 0 })
+  const exportBtnRef = useRef<HTMLButtonElement>(null)
 
   const itemsPerPage = 10
   const totalPages = Math.ceil(rows.length / itemsPerPage)
@@ -565,13 +727,50 @@ export default function DataTable(props: DataTableProps) {
 
   const HEADERS = headers || ['Name', 'Contact', 'Service', 'Stylist', 'Date & Time', 'Amount', 'Status', 'Payment', 'Actions']
   const hasPaymentColumn = HEADERS.some(h => h.toLowerCase().includes('payment'))
+  const hasClientFromColumn = HEADERS.some(h => h.toLowerCase() === 'client from')
+
+  // Row actions — Download, Msg, 3-dot menu (same buttons in the table and the mobile card)
+  const renderActions = (row: TableRow) => (
+    <>
+      <button onClick={() => onDownload?.(row)} className="w-8 h-8 flex items-center justify-center rounded-lg transition-colors hover:bg-hover text-text-secondary" aria-label="Download">
+        <Download size={15} />
+      </button>
+      <button onClick={() => onSendMsg?.(row)} className="w-8 h-8 flex items-center justify-center rounded-lg transition-colors hover:bg-hover text-text-secondary" aria-label="Send Message">
+        <MessageSquare size={15} />
+      </button>
+      <ActionMenu
+        row={row}
+        onView={() => setModal({ type: 'view', row })}
+        onEdit={() => {
+          if (props.onCustomEdit) {
+            props.onCustomEdit(row)
+          } else {
+            setModal({ type: 'edit', row })
+          }
+        }}
+        onDelete={() => setModal({ type: 'delete', row })}
+      />
+    </>
+  )
 
   return (
     <>
       {/* Action Bar */}
-      <div className="flex justify-end mb-4 relative z-20">
-        <div className="relative">
-          <button onClick={() => setShowExportMenu(prev => !prev)} className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all shadow-sm hover:shadow-md" style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}>
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        {toolbar && <div className="flex flex-1 flex-wrap items-center gap-3 min-w-0">{toolbar}</div>}
+        <div className="relative ml-auto">
+          <button
+            ref={exportBtnRef}
+            onClick={() => {
+              if (exportBtnRef.current) {
+                const rect = exportBtnRef.current.getBoundingClientRect()
+                setExportPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right })
+              }
+              setShowExportMenu(prev => !prev)
+            }}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all shadow-sm hover:shadow-md"
+            style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
+          >
             <Download size={16} className="text-accent dark:text-[var(--accent-light)]" />
             Export
             <ChevronDown size={14} className={showExportMenu ? 'rotate-180 transition-transform' : 'transition-transform'} />
@@ -579,36 +778,21 @@ export default function DataTable(props: DataTableProps) {
 
           {showExportMenu && (
             <>
-              <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
-              <div className="absolute right-0 mt-2 w-40 rounded-xl shadow-lg border z-50 overflow-hidden" style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}>
-                <button
-                  onClick={() => { setShowExportMenu(false); handleExportCSV() }}
-                  className="w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-hover"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  Export as CSV
-                </button>
-                <button
-                  onClick={() => { setShowExportMenu(false); handleExportPDF() }}
-                  className="w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-hover"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  Export as PDF
-                </button>
-                <button
-                  onClick={() => { setShowExportMenu(false); handleExportExcel() }}
-                  className="w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-hover"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  Export as Excel
-                </button>
-                <button
-                  onClick={() => { setShowExportMenu(false); handlePrint() }}
-                  className="w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-hover"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  Print
-                </button>
+              <div className="fixed inset-0" style={{ zIndex: 9998 }} onClick={() => setShowExportMenu(false)} />
+              <div
+                className="fixed w-40 rounded-xl shadow-lg border overflow-hidden"
+                style={{
+                  top: exportPos.top,
+                  right: exportPos.right,
+                  zIndex: 9999,
+                  background: 'var(--bg)',
+                  borderColor: 'var(--border)',
+                }}
+              >
+                <button onClick={() => { setShowExportMenu(false); handleExportCSV() }} className="w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-hover" style={{ color: 'var(--text-primary)' }}>Export as CSV</button>
+                <button onClick={() => { setShowExportMenu(false); handleExportPDF() }} className="w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-hover" style={{ color: 'var(--text-primary)' }}>Export as PDF</button>
+                <button onClick={() => { setShowExportMenu(false); handleExportExcel() }} className="w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-hover" style={{ color: 'var(--text-primary)' }}>Export as Excel</button>
+                <button onClick={() => { setShowExportMenu(false); handlePrint() }} className="w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-hover" style={{ color: 'var(--text-primary)' }}>Print</button>
               </div>
             </>
           )}
@@ -616,11 +800,12 @@ export default function DataTable(props: DataTableProps) {
       </div>
 
       <div
-        className="rounded-2xl overflow-hidden"
+        className="rounded-2xl"
         style={{
           border: '1px solid var(--border)',
           background: 'var(--bg-secondary)',
           boxShadow: 'var(--shadow-card)',
+          overflow: 'visible',
         }}
       >
         <div className="h-0.5 bg-gradient-to-r from-violet-500 via-purple-500 to-fuchsia-500" />
@@ -630,9 +815,9 @@ export default function DataTable(props: DataTableProps) {
             <div className="w-8 h-8 rounded-full border-2 border-accent border-t-transparent animate-spin dark:border-[var(--accent-light)] dark:border-t-transparent" />
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="hidden overflow-x-auto rounded-2xl md:block">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 z-10" style={{ background: 'var(--bg)' }}>
+              <thead className="sticky top-0" style={{ background: 'var(--bg)', zIndex: 1 }}>
                 <tr
                   className="text-[10px] uppercase tracking-wider"
                   style={{ background: 'var(--hover)', borderBottom: '1px solid var(--border)', color: 'var(--text-secondary)' }}>
@@ -659,7 +844,24 @@ export default function DataTable(props: DataTableProps) {
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <Avatar name={row.name} />
-                        <p className="font-semibold text-sm truncate" style={{ color: 'var(--text-primary)' }}>{row.name}</p>
+                        <div className="min-w-0">
+                          {onNameClick ? (
+                            <button
+                              onClick={() => onNameClick(row)}
+                              className="font-semibold text-sm truncate text-left hover:underline block"
+                              style={{ color: 'var(--accent)' }}
+                            >
+                              {row.name}
+                            </button>
+                          ) : (
+                            <p className="font-semibold text-sm truncate" style={{ color: 'var(--text-primary)' }}>{row.name}</p>
+                          )}
+                          {Number(row.totalVisits) > 1 && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-info-bg text-info-text border border-info-border">
+                              Returning
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </td>
 
@@ -670,12 +872,10 @@ export default function DataTable(props: DataTableProps) {
                           <Phone size={11} />
                           <span>{row.phone}</span>
                         </div>
-                        {row.email && (
-                          <div className="flex items-center gap-1 text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                            <Mail size={11} />
-                            <span className="truncate max-w-[140px]">{row.email}</span>
-                          </div>
-                        )}
+                        <div className="flex items-center gap-1 text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                          <Mail size={11} />
+                          <span className="truncate max-w-[140px]">{row.email || '—'}</span>
+                        </div>
                       </div>
                     </td>
 
@@ -691,7 +891,7 @@ export default function DataTable(props: DataTableProps) {
 
                     {/* Date & Time — date on top, time below */}
                     <td className="px-5 py-3.5">
-                      <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{row.date.includes('-') && !row.date.includes(' ') && !row.date.includes(',') ? formatDate(row.date) : row.date}</p>
+                      <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{displayDate(row.date)}</p>
                       {row.time && (
                         <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>{row.time}</p>
                       )}
@@ -718,27 +918,19 @@ export default function DataTable(props: DataTableProps) {
                       </td>
                     )}
 
+                    {/* Client From (only when the page asks for this header) */}
+                    {hasClientFromColumn && (
+                      <td className="px-5 py-3.5">
+                        <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+                          {String(row.clientFrom ?? '—')}
+                        </span>
+                      </td>
+                    )}
+
                     {/* Actions — Download, Msg, 3-dot menu */}
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-1">
-                        <button onClick={() => onDownload?.(row)} className="w-8 h-8 flex items-center justify-center rounded-lg transition-colors hover:bg-hover text-text-secondary" aria-label="Download">
-                          <Download size={15} />
-                        </button>
-                        <button onClick={() => onSendMsg?.(row)} className="w-8 h-8 flex items-center justify-center rounded-lg transition-colors hover:bg-hover text-text-secondary" aria-label="Send Message">
-                          <MessageSquare size={15} />
-                        </button>
-                        <ActionMenu
-                          row={row}
-                          onView={() => setModal({ type: 'view', row })}
-                          onEdit={() => {
-                            if (props.onCustomEdit) {
-                              props.onCustomEdit(row)
-                            } else {
-                              setModal({ type: 'edit', row })
-                            }
-                          }}
-                          onDelete={() => setModal({ type: 'delete', row })}
-                        />
+                        {renderActions(row)}
                       </div>
                     </td>
                   </tr>
@@ -748,13 +940,31 @@ export default function DataTable(props: DataTableProps) {
           </div>
         )}
 
+        {/* Mobile cards — replace the table below the md breakpoint */}
+        {!loading && (
+          <div className="md:hidden">
+            {currentRows.length === 0 ? (
+              <p className="px-5 py-14 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>{emptyMessage}</p>
+            ) : currentRows.map(row => (
+              <RowCard
+                key={row.id}
+                row={row}
+                showPayment={hasPaymentColumn}
+                showClientFrom={hasClientFromColumn}
+                onNameClick={onNameClick}
+                actions={renderActions(row)}
+              />
+            ))}
+          </div>
+        )}
+
         {/* Pagination Controls */}
         {totalPages > 1 && !loading && (
-          <div className="flex items-center justify-between px-5 py-3" style={{ borderTop: '1px solid var(--border)', background: 'var(--bg-secondary)' }}>
+          <div className="flex flex-col items-start gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between" style={{ borderTop: '1px solid var(--border)', background: 'var(--bg-secondary)' }}>
             <span className="text-xs text-text-secondary">
               Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, rows.length)} of {rows.length} entries
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               {Array.from({ length: totalPages }).map((_, i) => (
                 <button
                   key={i}
@@ -775,8 +985,7 @@ export default function DataTable(props: DataTableProps) {
 
       {/* Modals */}
       {modal?.type === 'view' && (
-        <ViewModal row={modal.row} extraFields={extraFields}
-          statusOptions={statusOptions} onClose={() => setModal(null)} />
+        <ViewModal row={modal.row} extraFields={extraFields} onClose={() => setModal(null)} />
       )}
       {modal?.type === 'edit' && (
         <EditModal

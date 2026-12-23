@@ -26,7 +26,10 @@ exports.handleRazorpayWebhook = async (req, res) => {
       .update(req.body)       // raw bytes, not re-serialized JSON
       .digest('hex')
 
-    if (digest !== signature) {
+    // Constant-time comparison; timingSafeEqual throws on unequal lengths, so check first
+    const digestBuf = Buffer.from(digest, 'hex')
+    const signatureBuf = Buffer.from(String(signature), 'hex')
+    if (digestBuf.length !== signatureBuf.length || !crypto.timingSafeEqual(digestBuf, signatureBuf)) {
       return res.status(400).json({ message: 'Webhook signature mismatch' })
     }
 
@@ -76,7 +79,7 @@ exports.handleRazorpayWebhook = async (req, res) => {
     res.json({ status: 'ok' })
   } catch (err) {
     console.error('Webhook execution failed:', err.message)
-    res.status(500).json({ message: err.message })
+    res.status(500).json({ message: 'Webhook processing failed' })
   }
 }
 

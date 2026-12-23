@@ -133,21 +133,21 @@ exports.getDashboardData = asyncHandler(async (req, res) => {
   const todayBookings = await Booking.findAll({
     where: rangeWhere,
     include: [
-      { model: Customer, attributes: ['name'] },
-      { model: Staff, attributes: ['name'] },
+      { model: Customer, as: 'customer', attributes: ['name'] },
+      { model: Staff, as: 'staff', attributes: ['name'] },
     ],
     order: [['date', 'ASC'], ['startTime', 'ASC']],
   })
 
   const timeline = todayBookings.map((b) => ({
     time: b.startTime || '—',
-    client: b.Customer?.name || 'Unknown',
+    client: b.customer?.name || 'Unknown',
     // services is a JSONB array of { serviceName, ... } — take first service name
     service:
       Array.isArray(b.services) && b.services.length > 0
         ? b.services.map((s) => s.serviceName || s.name || 'Service').join(', ')
         : 'N/A',
-    stylist: b.Staff?.name || 'Unassigned',
+    stylist: b.staff?.name || 'Unassigned',
     amount: toRupee(b.totalAmount),
     status: b.attendanceStatus || b.status,
   }))
@@ -259,20 +259,31 @@ exports.getDashboardData = asyncHandler(async (req, res) => {
   })
 
   // ── 6. Stubs — pending their own modules ──────────────────────────────────
-  // TODO: Replace with real data once the Inventory module is built.
-  const topProducts = []
+  // These sections require dedicated modules not yet built. They return empty
+  // arrays intentionally so the dashboard renders without crashing.
+  const topProducts   = []  // Requires Inventory module with sales tracking
+  const reviews       = []  // Requires Review/SupportTicket module
+  const notifications = []  // Requires real-time notification system
 
-  // TODO: Replace with real data once the Review/SupportTicket module is built.
-  const reviews = []
-
-  // TODO: Replace with a real notification/event system.
-  const notifications = []
-
-  // ── 7. Service category breakdown (real data from Booking JSONB) ──────────
-  // Each booking.services is [{ serviceId, serviceName, price, ... }].
-  // We count service occurrences from today's bookings as a quick proxy.
-  // For a full breakdown, a dedicated analytics endpoint should be built.
-  const services = []
+  // ── 7. Service category breakdown — derived from today's bookings JSONB ───
+  // Each booking.services is [{ serviceName, price, ... }].
+  // Count how many times each service name appears across today's bookings.
+  const serviceCounts = {}
+  for (const b of todayBookings) {
+    if (!Array.isArray(b.services)) continue
+    for (const s of b.services) {
+      const name = s.serviceName || s.name || 'Other'
+      serviceCounts[name] = (serviceCounts[name] || 0) + 1
+    }
+  }
+  const totalServiceCount = Object.values(serviceCounts).reduce((a, v) => a + v, 0) || 1
+  const services = Object.entries(serviceCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([name, count]) => ({
+      name,
+      value: Math.round((count / totalServiceCount) * 100),
+    }))
 
   // ── 8. Assemble response ──────────────────────────────────────────────────
   // Human-readable label for the selected range

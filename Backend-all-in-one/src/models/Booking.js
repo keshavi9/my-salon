@@ -8,6 +8,8 @@ const Booking = sequelize.define('Booking', {
   // services stored as JSON array of { serviceId, serviceName, price, duration, quantity }
   services: { type: DataTypes.JSONB, defaultValue: [] },
   date: { type: DataTypes.DATE, allowNull: false },
+  // Day the client made the (advance) booking — can differ from createdAt
+  bookedOn: { type: DataTypes.DATEONLY },
   startTime: { type: DataTypes.STRING },
   endTime: { type: DataTypes.STRING },
   duration: { type: DataTypes.INTEGER, defaultValue: 30 },

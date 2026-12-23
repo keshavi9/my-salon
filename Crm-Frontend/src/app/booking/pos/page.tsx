@@ -8,8 +8,10 @@ import Input from '@/components/ui/Input'
 import { formatCurrency } from '@/utils/helpers'
 import api from '@/lib/api'
 import type { Service, Staff } from '@/types'
+import { useQueryClient } from '@tanstack/react-query'
 
 export default function POSPage() {
+  const queryClient = useQueryClient()
   const [services, setServices] = useState<Service[]>([])
   const [staff, setStaff] = useState<Staff[]>([])
   const [selectedServices, setSelectedServices] = useState<Array<{ service: Service; quantity: number }>>([])
@@ -116,11 +118,14 @@ export default function POSPage() {
         paidAmount: isPayLater ? 0 : total,
         paymentStatus: isPayLater ? 'unpaid' : 'paid',
         paymentMethod: isPayLater ? 'cash' : paymentMethod,
-        paymentModel: 'Post-Paid',
+        paymentMode: 'Post-Paid',
         status: isPayLater ? 'confirmed' : 'completed',
       })
 
       alert(isPayLater ? 'Booking recorded! Collect payment after service.' : 'Billing completed successfully!')
+      // Refresh client list and booking list data
+      queryClient.invalidateQueries({ queryKey: ['bookings'] })
+      queryClient.invalidateQueries({ queryKey: ['customers'] })
       resetForm()
     } catch (error: any) {
       console.error('Failed to complete billing:', error)

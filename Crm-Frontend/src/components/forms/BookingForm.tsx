@@ -1,8 +1,9 @@
 'use client'
 
 import React, { useState, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import {
-  Phone, Scissors, Clock, UserCheck, ReceiptText,
+  Phone, Mail, Scissors, Clock, UserCheck, ReceiptText,
   Plus, Minus, Trash2, CheckCircle2, AlertCircle,
   Coins, CreditCard, QrCode,
   Search, UserPlus, X, Package, Tag, Gift, Percent,
@@ -14,7 +15,7 @@ import {
   PACKAGES, OFFERS, PRODUCTS, PLANS,
   type CustomerRecord,
 } from '@/lib/bookingData'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBookingStore, type PaymentMethod, type BookingType } from '@/store/bookingStore'
 import { useLocationStore } from '@/store/locationStore'
 import { generateId } from '@/utils/helpers'
@@ -59,6 +60,7 @@ const inputStyle = { borderColor: 'var(--border)', color: 'var(--text-primary)',
 export default function BookingForm({ mode }: Props) {
   const { addBooking } = useBookingStore()
   const { branchId } = useLocationStore()
+  const queryClient = useQueryClient()
 
   // Fetch live services and staff from API
   const { data: apiServices = [] } = useQuery<ApiService[]>({
@@ -87,6 +89,7 @@ export default function BookingForm({ mode }: Props) {
   /* ── customer search ── */
   const [phone, setPhone] = useState('')
   const [searchName, setSearchName] = useState('')
+  const [searchEmail, setSearchEmail] = useState('')
   const [serviceSearch, setServiceSearch] = useState('')
   const [customer, setCustomer] = useState<CustomerRecord | null>(null)
 
@@ -98,6 +101,7 @@ export default function BookingForm({ mode }: Props) {
   /* ── add-customer modal ── */
   const [showModal, setShowModal] = useState(false)
   const [newName, setNewName] = useState('')
+  const [newEmail, setNewEmail] = useState('')
   const [newDob, setNewDob] = useState('')
   const [newGender, setNewGender] = useState<'male' | 'female' | 'other' | ''>('')
   const [modalErr, setModalErr] = useState('')
@@ -106,6 +110,8 @@ export default function BookingForm({ mode }: Props) {
   /* ── appointment fields ── */
   const [date, setDate] = useState('')
   const [time, setTime] = useState('')
+  // Day the client made this advance booking (defaults to today, local time)
+  const [bookedOn, setBookedOn] = useState(() => new Date().toLocaleDateString('en-CA'))
 
   /* ── cart ── */
   const [cart, setCart] = useState<CartItem[]>([])
@@ -144,10 +150,24 @@ export default function BookingForm({ mode }: Props) {
     }
   }
 
+  const handleEmailSearch = async (v: string) => {
+    setSearchEmail(v)
+    if (customer && customer.email !== v) setCustomer(null)
+    if (v.length >= 3) {
+      try {
+        const res = await api.get(`/customers?search=${encodeURIComponent(v)}`)
+        setApiCustomers(res.data.data ?? [])
+      } catch { setApiCustomers([]) }
+    } else if (!phone && !searchName) {
+      setApiCustomers([])
+    }
+  }
+
   const selectCustomer = (c: CustomerRecord) => {
     setCustomer(c)
     setPhone(c.phone)
     setSearchName(c.name)
+    setSearchEmail(c.email ?? '')
   }
 
   /* save new customer — API only */
@@ -157,33 +177,66 @@ export default function BookingForm({ mode }: Props) {
     setSaving(true)
     setModalErr('')
     try {
-      const res = await api.post('/customers', {
-        name: newName.trim(),
-        phone,
-        gender: newGender || undefined,
-        dateOfBirth: newDob || undefined,
-      })
-      const saved: CustomerRecord = {
-        id: res.data.data?.id ?? generateId(),
-        name: res.data.data?.name ?? newName.trim(),
-        phone: res.data.data?.phone ?? phone,
-        gender: res.data.data?.gender,
-        dob: res.data.data?.dateOfBirth,
+      // Check if customer already exists with this phone
+      const searchRes = await api.get(`/customers?search=${phone}`)
+      const existing = (searchRes.data.data ?? []).find((c: CustomerRecord) => c.phone === phone)
+
+      let saved: CustomerRecord
+      if (existing) {
+        // Customer exists — update their details instead of creating
+        const updateRes = await api.put(`/customers/${existing.id}`, {
+          name: newName.trim() || existing.name,
+          phone,
+          email: newEmail.trim() || undefined,
+          gender: newGender || undefined,
+          dateOfBirth: newDob || undefined,
+        })
+        saved = {
+          id: updateRes.data.data?.id ?? existing.id,
+          name: updateRes.data.data?.name ?? newName.trim(),
+          phone: updateRes.data.data?.phone ?? phone,
+          email: updateRes.data.data?.email ?? (newEmail.trim() || undefined),
+          gender: updateRes.data.data?.gender,
+          dob: updateRes.data.data?.dateOfBirth,
+        }
+      } else {
+        // New customer — create
+        const createRes = await api.post('/customers', {
+          name: newName.trim(),
+          phone,
+          email: newEmail.trim() || undefined,
+          gender: newGender || undefined,
+          dateOfBirth: newDob || undefined,
+        })
+        saved = {
+          id: createRes.data.data?.id ?? generateId(),
+          name: createRes.data.data?.name ?? newName.trim(),
+          phone: createRes.data.data?.phone ?? phone,
+          email: createRes.data.data?.email ?? (newEmail.trim() || undefined),
+          gender: createRes.data.data?.gender,
+          dob: createRes.data.data?.dateOfBirth,
+        }
       }
-      setApiCustomers(prev => [saved, ...prev])
-      selectCustomer(saved)
+
+      setShowModal(false)
+      setNewName(''); setNewEmail(''); setNewDob(''); setNewGender(''); setModalErr('')
+      // Show the new / updated client in the Clients list straight away
+      queryClient.invalidateQueries({ queryKey: ['customers'] })
+      setApiCustomers(prev => {
+        const without = prev.filter(c => c.id !== saved.id)
+        return [saved, ...without]
+      })
+      setCustomer(saved)
+      setPhone(saved.phone)
+      setSearchName(saved.name)
+      setSearchEmail(saved.email ?? '')
     } catch (err: unknown) {
       const axiosMsg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? ''
-      if (axiosMsg.toLowerCase().includes('unique') || axiosMsg.toLowerCase().includes('duplicate')) {
-        setModalErr('This phone number is already registered.')
-      } else {
-        setModalErr(axiosMsg || 'Failed to save customer. Please try again.')
-      }
+      setModalErr(axiosMsg || 'Failed to save customer. Please try again.')
+    } finally {
+      setSaving(false)
     }
-    setSaving(false)
-    setShowModal(false)
-    setNewName(''); setNewDob(''); setNewGender(''); setModalErr('')
   }
 
   /* cart helpers */
@@ -244,7 +297,9 @@ export default function BookingForm({ mode }: Props) {
     if (cart.length === 0) return 'Add at least one service or product.'
     if (!allAssigned) return 'Assign a staff member to every item.'
     if (mode === 'appointment') {
+      if (!bookedOn) return 'Select the Booked On date.'
       if (!date) return 'Select appointment date.'
+      if (bookedOn > date) return 'Booked On cannot be after the appointment date.'
       if (!time) return 'Select appointment time.'
     }
     return null
@@ -255,7 +310,9 @@ export default function BookingForm({ mode }: Props) {
     if (!customer) return 'Search and select a customer first.'
     if (cart.length === 0) return 'Add at least one service or product.'
     if (mode === 'appointment') {
+      if (!bookedOn) return 'Select the Booked On date.'
       if (!date) return 'Select appointment date.'
+      if (bookedOn > date) return 'Booked On cannot be after the appointment date.'
       if (!time) return 'Select appointment time.'
     }
     return null
@@ -277,7 +334,8 @@ export default function BookingForm({ mode }: Props) {
           staffIds: i.staff.map(st => st.id),
         })),
         date: mode === 'appointment' ? date : new Date().toISOString().split('T')[0],
-        time: mode === 'appointment' ? time : new Date().toTimeString().split(' ')[0].substring(0, 5),
+        ...(mode === 'appointment' && { bookedOn }),
+        startTime: mode === 'appointment' ? time : new Date().toTimeString().split(' ')[0].substring(0, 5),
         totalAmount: total,
         paidAmount: total,
         paymentStatus: 'paid',
@@ -303,10 +361,13 @@ export default function BookingForm({ mode }: Props) {
         discountCode: discountApplied ? discountCode.toUpperCase() : undefined,
         discountAmount, taxAmount, finalAmount: total, totalDuration,
         paymentMethod, paymentStatus: 'paid', status: 'completed',
-        ...(mode === 'appointment' && { date, time }),
+        ...(mode === 'appointment' && { date, time, bookedOn }),
         branchId,
         createdAt: new Date().toISOString(),
       })
+      // Invalidate React Query cache so client list + booking list refresh
+      queryClient.invalidateQueries({ queryKey: ['bookings'] })
+      queryClient.invalidateQueries({ queryKey: ['customers'] })
       setStep('done')
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Failed to save booking')
@@ -333,7 +394,8 @@ export default function BookingForm({ mode }: Props) {
           staffIds: i.staff.map(st => st.id),
         })),
         date: mode === 'appointment' ? date : new Date().toISOString().split('T')[0],
-        time: mode === 'appointment' ? time : new Date().toTimeString().split(' ')[0].substring(0, 5),
+        ...(mode === 'appointment' && { bookedOn }),
+        startTime: mode === 'appointment' ? time : new Date().toTimeString().split(' ')[0].substring(0, 5),
         totalAmount: total,
         paidAmount: 0,
         paymentStatus: 'unpaid',   // ← pending payment
@@ -346,6 +408,7 @@ export default function BookingForm({ mode }: Props) {
 
       // ── Step 2: also save to local Zustand store for adv-booking-list ──
       const savedId = res.data.data?.id ?? generateId()
+      setPaymentMethod('pay-later')
       setBookingId(savedId)
       addBooking({
         id: savedId,
@@ -365,10 +428,13 @@ export default function BookingForm({ mode }: Props) {
         paymentMethod: 'pay-later',
         paymentStatus: 'unpaid',   // ← shown as Pending in table
         status: 'checked-in',      // ← not completed; will be updated after payment
-        ...(mode === 'appointment' && { date, time }),
+        ...(mode === 'appointment' && { date, time, bookedOn }),
         branchId,
         createdAt: new Date().toISOString(),
       })
+      // Invalidate React Query cache so client list + booking list refresh
+      queryClient.invalidateQueries({ queryKey: ['bookings'] })
+      queryClient.invalidateQueries({ queryKey: ['customers'] })
       setStep('done')
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Failed to save booking')
@@ -381,7 +447,7 @@ export default function BookingForm({ mode }: Props) {
 
   const handleReset = () => {
     setStep('form'); setPhone(''); setCustomer(null)
-    setDate(''); setTime(''); setCart([])
+    setDate(''); setTime(''); setBookedOn(new Date().toLocaleDateString('en-CA')); setCart([]); setSearchEmail('')
     setPaymentMethod('cash'); setBookingId('')
     setDiscountCode(''); setDiscountApplied(false); setDiscountPct(0); setServiceTab('services')
     setShowCancelModal(false)
@@ -411,7 +477,7 @@ export default function BookingForm({ mode }: Props) {
           </div>
         ))}
         <div className="flex justify-between border-t border-border pt-2 text-sm font-bold">
-          <span>Total Paid</span>
+          {paymentMethod === 'pay-later' ? <span>Total Due</span> : <span>Total Paid</span>}
           <span style={{ color: 'var(--accent)' }}>₹ {total}</span>
         </div>
       </div>
@@ -425,7 +491,7 @@ export default function BookingForm({ mode }: Props) {
   return (
     <>
       {/* Add Customer Modal */}
-      {showModal && (
+      {showModal && createPortal(
         <div className="fixed inset-0 z-50 overflow-y-auto bg-background-secondary/50 backdrop-blur-sm">
           <div className="flex min-h-full items-center justify-center p-4">
             <div className="w-full max-w-sm rounded-2xl border border-border bg-background-secondary shadow-2xl dark:bg-background">
@@ -450,6 +516,13 @@ export default function BookingForm({ mode }: Props) {
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>Full Name *</label>
                     <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Customer name"
+                      className={inputCls} style={inputStyle} />
+                  </div>
+
+                  {/* email */}
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>Email</label>
+                    <input type="email" value={newEmail} onChange={e => setNewEmail(e.target.value)} placeholder="customer@example.com"
                       className={inputCls} style={inputStyle} />
                   </div>
 
@@ -493,7 +566,8 @@ export default function BookingForm({ mode }: Props) {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
         
 
@@ -507,9 +581,9 @@ export default function BookingForm({ mode }: Props) {
                   <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>Find Customer</h2>
                 </div>
 
-                {/* phone and name search input */}
-                <div className="flex gap-4">
-                  <div className="relative flex-1">
+                {/* phone, name and email search inputs */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="relative">
                     <div className="absolute left-3 top-1/2 flex -translate-y-1/2 items-center gap-1 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                       <Phone size={13} /><span>+91</span>
                       <span className="h-3.5 w-px ml-1" style={{ background: 'var(--border)' }} />
@@ -522,25 +596,51 @@ export default function BookingForm({ mode }: Props) {
                       style={{ borderColor: customer ? 'var(--accent)' : 'var(--border)', color: 'var(--text-primary)', '--tw-ring-color': 'var(--accent)' } as React.CSSProperties}
                     />
                   </div>
-                  <div className="relative flex-1">
+                  <div className="relative">
                     <div className="absolute left-3 top-1/2 flex -translate-y-1/2 items-center gap-1 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                       <UserPlus size={13} />
                       <span className="h-3.5 w-px ml-1" style={{ background: 'var(--border)' }} />
                     </div>
                     <input
                       value={searchName}
-                      onChange={e => setSearchName(e.target.value)}
+                      onChange={async e => {
+                        const v = e.target.value
+                        setSearchName(v)
+                        if (customer && customer.name !== v) setCustomer(null)
+                        if (v.length >= 3) {
+                          try {
+                            const res = await api.get(`/customers?search=${encodeURIComponent(v)}`)
+                            setApiCustomers(res.data.data ?? [])
+                          } catch { setApiCustomers([]) }
+                        } else if (!phone && !searchEmail) {
+                          setApiCustomers([])
+                        }
+                      }}
                       placeholder="Search by name"
                       className="w-full rounded-xl border bg-background-secondary py-2.5 pl-10 pr-8 text-sm outline-none transition focus:ring-2"
                       style={{ borderColor: customer ? 'var(--accent)' : 'var(--border)', color: 'var(--text-primary)', '--tw-ring-color': 'var(--accent)' } as React.CSSProperties}
                     />
                     {customer && (
-                      <button onClick={() => { setCustomer(null); setPhone(''); setSearchName('') }}
+                      <button onClick={() => { setCustomer(null); setPhone(''); setSearchName(''); setSearchEmail('') }}
                         className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-0.5 hover:bg-hover"
                         style={{ color: 'var(--text-secondary)' }}>
                         <X size={15} />
                       </button>
                     )}
+                  </div>
+                  <div className="relative">
+                    <div className="absolute left-3 top-1/2 flex -translate-y-1/2 items-center gap-1 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                      <Mail size={13} />
+                      <span className="h-3.5 w-px ml-1" style={{ background: 'var(--border)' }} />
+                    </div>
+                    <input
+                      type="email"
+                      value={searchEmail}
+                      onChange={e => handleEmailSearch(e.target.value)}
+                      placeholder="Search by email"
+                      className="w-full rounded-xl border bg-background-secondary py-2.5 pl-10 pr-3 text-sm outline-none transition focus:ring-2"
+                      style={{ borderColor: customer ? 'var(--accent)' : 'var(--border)', color: 'var(--text-primary)', '--tw-ring-color': 'var(--accent)' } as React.CSSProperties}
+                    />
                   </div>
                 </div>
 
@@ -556,7 +656,12 @@ export default function BookingForm({ mode }: Props) {
                         </div>
                         <div>
                           <p className="font-semibold" style={{ color: 'var(--text-primary)' }}>{c.name}</p>
-                          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{c.phone}{c.gender ? ` · ${c.gender}` : ''}</p>
+                          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                            {c.phone}{c.gender ? ` · ${c.gender}` : ''}
+                          </p>
+                          {c.email && (
+                            <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{c.email}</p>
+                          )}
                         </div>
                       </button>
                     ))}
@@ -565,7 +670,12 @@ export default function BookingForm({ mode }: Props) {
 
                 {/* add customer button */}
                 {showAddBtn && (
-                  <button onClick={() => setShowModal(true)}
+                  <button onClick={() => {
+                    // Pre-fill modal with existing search values
+                    if (!newName && searchName) setNewName(searchName)
+                    if (!newEmail && searchEmail) setNewEmail(searchEmail)
+                    setShowModal(true)
+                  }}
                     className="mt-3 flex items-center gap-2 rounded-xl border border-dashed px-4 py-2.5 text-sm font-semibold transition hover:bg-hover"
                     style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}>
                     <UserPlus size={15} /> No customer found — Add New Customer
@@ -585,6 +695,9 @@ export default function BookingForm({ mode }: Props) {
                       <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                         +91 {customer.phone}{customer.gender ? ` · ${customer.gender}` : ''}{customer.dob ? ` · DOB: ${customer.dob}` : ''}
                       </p>
+                      {customer.email && (
+                        <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{customer.email}</p>
+                      )}
                     </div>
                     <CheckCircle2 size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
                   </div>
@@ -598,9 +711,19 @@ export default function BookingForm({ mode }: Props) {
                     <CalendarDays size={17} style={{ color: 'var(--accent)' }} />
                     <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>Schedule</h2>
                   </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-4 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>Date *</label>
+                      <label className="mb-1.5 block text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>Booked On *</label>
+                      <div className="relative">
+                        <CalendarDays size={14} className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-secondary)' }} />
+                        <input type="date" value={bookedOn} max={new Date().toLocaleDateString('en-CA')}
+                          onChange={e => setBookedOn(e.target.value)}
+                          className="w-full rounded-xl border bg-background-secondary py-2.5 pl-9 pr-3 text-sm outline-none transition focus:ring-2"
+                          style={{ borderColor: 'var(--border)', color: 'var(--text-primary)', '--tw-ring-color': 'var(--accent)' } as React.CSSProperties} />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>Appointment Date *</label>
                       <div className="relative">
                         <CalendarDays size={14} className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-secondary)' }} />
                         <input type="date" value={date} min={new Date().toISOString().split('T')[0]}
@@ -1003,7 +1126,7 @@ export default function BookingForm({ mode }: Props) {
           </div>
 
           {/* Cancel Booking Modal */}
-          {showCancelModal && (
+          {showCancelModal && createPortal(
             <div className="fixed inset-0 z-50 overflow-y-auto bg-background-secondary/50 backdrop-blur-sm">
               <div className="flex min-h-full items-center justify-center p-4">
                 <div className="w-full max-w-sm rounded-2xl border border-border bg-background-secondary p-6 shadow-2xl dark:bg-background">
@@ -1021,7 +1144,8 @@ export default function BookingForm({ mode }: Props) {
                   </div>
                 </div>
               </div>
-            </div>
+            </div>,
+            document.body
           )}
         </>
       )

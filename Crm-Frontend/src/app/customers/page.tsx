@@ -1,9 +1,14 @@
 'use client'
 
-import { useState } from 'react'
-import { Plus, Search, MapPin, X } from 'lucide-react'
+import { useState, useMemo } from 'react'
+import { createPortal } from 'react-dom'
+import { Plus, MapPin, X } from 'lucide-react'
+import SearchInput from '@/components/ui/SearchInput'
 import DataTable, { type TableRow } from '@/components/ui/DataTable'
 import ClientForm from '@/components/forms/ClientForm'
+import CustomerHistoryModal, { type CustomerBooking } from '@/components/ui/CustomerHistoryModal'
+import KpiCards from '@/components/ui/KpiCards'
+import StatusFilter, { type StatusFilterKey } from '@/components/ui/StatusFilter'
 import { useLocationStore, BRANCHES } from '@/store/locationStore'
 import api from '@/lib/api'
 import toast from 'react-hot-toast'
@@ -26,6 +31,32 @@ interface Customer {
   updatedAt: string
 }
 
+interface BookingRecord {
+  id: string
+  customer?: { id: string; name: string; phone: string; email?: string }
+  Customer?: { id: string; name: string; phone: string; email?: string }
+  staff?: { id: string; name: string }
+  Staff?: { id: string; name: string }
+  services?: Array<{ serviceId: string; serviceName?: string; price?: number }>
+  serviceId?: string
+  date: string
+  time?: string
+  startTime?: string
+  status: string
+  paymentStatus?: string
+  totalAmount?: number
+  amount?: number
+  paymentMethod?: string
+  notes?: string
+  bookedOn?: string
+}
+
+// ─── Status options (shared across all 3 pages) ───────────────────────────────
+
+const STATUS_OPTIONS = ['pending', 'completed', 'confirmed', 'in-progress', 'cancelled', 'no-show']
+
+const CLIENTS_HEADERS = ['Name', 'Contact', 'Service', 'Stylist', 'Date & Time', 'Amount', 'Status', 'Payment', 'Client From', 'Actions']
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function ClientsPage() {
@@ -34,14 +65,70 @@ export default function ClientsPage() {
   const queryClient = useQueryClient()
 
   const [search, setSearch] = useState('')
+  const [filterStatus, setFilterStatus] = useState<StatusFilterKey>('all')
   const [showModal, setShowModal] = useState(false)
+  const [historyModal, setHistoryModal] = useState<{ name: string; phone: string; bookings: CustomerBooking[] } | null>(null)
+
+  const handleNameClick = async (row: TableRow) => {
+    try {
+      const res = await api.get(`/customers/${row.id}/history`)
+      const { customer, bookings: rawBookings } = res.data.data
+      const mapped: CustomerBooking[] = rawBookings.map((b: any) => ({
+        id: b.id,
+        date: b.date,
+        startTime: b.startTime,
+        service: Array.isArray(b.services) && b.services.length > 0
+          ? b.services.map((s: any) => s.serviceName || s.serviceId).filter(Boolean).join(', ')
+          : '—',
+        stylist: b.staff?.name || '—',
+        amount: Number(b.totalAmount ?? 0),
+        status: b.status,
+        paymentStatus: b.paymentStatus,
+        paymentMethod: b.paymentMethod,
+        notes: b.notes,
+        createdAt: b.createdAt,
+        bookedOn: b.bookedOn,
+        customerName: customer.name,
+        customerPhone: customer.phone,
+        customerEmail: customer.email,
+        services: b.services,
+        totalAmount: Number(b.totalAmount ?? 0),
+      }))
+      setHistoryModal({ name: customer.name, phone: customer.phone, bookings: mapped })
+    } catch {
+      toast.error('Failed to load appointment history')
+    }
+  }
 
   // ── Fetch customers ──────────────────────────────────────────────────────
   const { data: customers = [], isLoading } = useQuery<Customer[]>({
     queryKey: ['customers'],
     queryFn: async () => {
-      const res = await api.get('/customers')
-      return res.data.data
+      // Backend caps each page at 100 rows, so fetch every page
+      const all: Customer[] = []
+      for (let page = 1; ; page++) {
+        const res = await api.get('/customers', { params: { page, limit: 100 } })
+        const rows: Customer[] = res.data.data ?? []
+        all.push(...rows)
+        if (rows.length === 0 || all.length >= (res.data.total ?? 0)) break
+      }
+      return all
+    },
+  })
+
+  // ── Fetch all bookings to enrich client rows ──────────────────────────────
+  const { data: bookings = [] } = useQuery<BookingRecord[]>({
+    queryKey: ['bookings'],
+    queryFn: async () => {
+      // Backend caps each page at 100 rows, so fetch every page
+      const all: BookingRecord[] = []
+      for (let page = 1; ; page++) {
+        const res = await api.get('/bookings', { params: { page, limit: 100 } })
+        const rows: BookingRecord[] = res.data.data ?? []
+        all.push(...rows)
+        if (rows.length === 0 || all.length >= (res.data.total ?? 0)) break
+      }
+      return all
     },
   })
 
@@ -65,35 +152,60 @@ export default function ClientsPage() {
     },
   })
 
-  // ── Edit customer + optionally update payment status ─────────────────────
-  // When the user changes the "Payment Status" dropdown in the Edit modal,
-  // we update the most recent unpaid booking for that customer via the
-  // bookings API (PATCH paymentStatus).  The customer profile itself only
-  // stores name / phone / email, so the booking API call is separate.
+  // ── Edit customer + update latest booking ─────────────────────────────────
   const editMutation = useMutation({
     mutationFn: async (updated: TableRow) => {
-      // 1. Update basic customer profile
+      // 1. Update basic customer profile fields
       await api.put(`/customers/${updated.id}`, {
         name: updated.name,
         phone: updated.phone,
         email: updated.email || undefined,
       })
 
-      // 2. If the user changed payment status, update the latest booking
-      const paymentStatus = updated.paymentStatus as string | undefined
-      if (paymentStatus === 'pending' || paymentStatus === 'completed') {
-        const apiStatus = paymentStatus === 'completed' ? 'paid' : 'unpaid'
-        // Find the most recent booking for this customer and update its paymentStatus
-        try {
-          const bookingsRes = await api.get('/bookings', {
-            params: { customerId: updated.id, limit: 1 },
+      // 2. Build booking update payload
+      const rawStatus = String(updated.status ?? '').toLowerCase()
+      const validBookingStatuses = ['pending', 'confirmed', 'in-progress', 'completed', 'cancelled', 'no-show']
+      const bookingStatus = validBookingStatuses.includes(rawStatus) ? rawStatus : undefined
+
+      const apiPaymentStatus =
+        rawStatus === 'completed' ? 'paid'
+        : rawStatus === 'pending' ? 'unpaid'
+        : rawStatus === 'cancelled' || rawStatus === 'no-show' ? 'unpaid'
+        : undefined
+
+      const allowedMethods: Record<string, string> = { cash: 'cash', card: 'card', upi: 'upi', wallet: 'wallet' }
+      const updatedMethod = String(updated.paymentMethod ?? '').toLowerCase()
+
+      const bookingPayload: Record<string, unknown> = {}
+      if (bookingStatus) bookingPayload.status = bookingStatus
+      if (apiPaymentStatus) bookingPayload.paymentStatus = apiPaymentStatus
+      if (allowedMethods[updatedMethod]) bookingPayload.paymentMethod = allowedMethods[updatedMethod]
+      if (updated.notes !== undefined) bookingPayload.notes = String(updated.notes)
+
+      const normaliseDate = (d: string | undefined) =>
+        d ? (d.includes('T') ? d.slice(0, 10) : d) : ''
+      const updatedDate = normaliseDate(String(updated.date ?? ''))
+      if (updatedDate) bookingPayload.date = updatedDate
+      if (updated.time) bookingPayload.startTime = String(updated.time)
+      if (updated.amount !== undefined && Number(updated.amount) >= 0) {
+        bookingPayload.totalAmount = Number(updated.amount)
+      }
+
+      // 3. Find and update the latest booking for this customer
+      if (Object.keys(bookingPayload).length > 0) {
+        const latestBooking = bookings
+          .filter(b => {
+            const cust = b.customer ?? b.Customer
+            return cust?.id === updated.id || cust?.phone === updated.phone
           })
-          const latestBooking = bookingsRes.data?.data?.[0]
-          if (latestBooking?.id) {
-            await api.put(`/bookings/${latestBooking.id}`, { paymentStatus: apiStatus })
+          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0]
+
+        if (latestBooking?.id) {
+          try {
+            await api.put(`/bookings/${latestBooking.id}`, bookingPayload)
+          } catch {
+            // Non-critical — customer profile was already updated
           }
-        } catch {
-          // Non-critical — customer profile was already updated
         }
       }
     },
@@ -119,7 +231,7 @@ export default function ClientsPage() {
     },
   })
 
-  // ── Rows ─────────────────────────────────────────────────────────────────
+  // ── Filter ────────────────────────────────────────────────────────────────
   const filtered = search
     ? customers.filter(
         c =>
@@ -128,26 +240,86 @@ export default function ClientsPage() {
       )
     : customers
 
-  const rows: TableRow[] = filtered.map(c => ({
-    id: c.id,
-    name: c.name,
-    phone: c.phone,
-    email: c.email || '',
-    service: c.membershipTier ? `Tier: ${c.membershipTier}` : '—',
-    stylist: '—',
-    date: c.createdAt,
-    amount: c.totalSpent || 0,
-    // "status" column in DataTable is used for the coloured badge — show membership tier
-    status: c.membershipTier ?? 'active',
-    paymentMethod: '—',
-    // Extra fields shown in View / Edit modals
-    gender: c.gender || '',
-    loyaltyPoints: c.loyaltyPoints || 0,
-    totalVisits: c.totalVisits || 0,
-    notes: c.notes || '',
-    // Payment status (fetched from bookings) — default shown as pending if no paid booking
-    paymentStatus: 'pending',
-  }))
+  // ── Build rows: merge customer + latest booking data ─────────────────────
+  const allRows: TableRow[] = useMemo(() => filtered.map(c => {
+    // Find latest booking for this customer
+    const customerBookings = bookings
+      .filter(b => {
+        const cust = b.customer ?? b.Customer
+        return cust?.id === c.id || cust?.phone === c.phone
+      })
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+
+    const latest = customerBookings[0]
+    const staffData = latest?.staff ?? latest?.Staff
+
+    // Service: from booking services array or serviceId
+    const serviceName =
+      latest?.services && latest.services.length > 0
+        ? latest.services.map(s => s.serviceName || s.serviceId).filter(Boolean).join(', ')
+        : latest?.serviceId || '—'
+
+    // Booking status (use real booking status, fall back to payment-based)
+    const bookingStatus = latest
+      ? latest.status || (latest.paymentStatus === 'paid' ? 'completed' : 'pending')
+      : 'active'
+
+    // Amount from latest booking, fall back to customer's totalSpent
+    const amount = latest
+      ? (latest.totalAmount ?? latest.amount ?? 0)
+      : (c.totalSpent ?? 0)
+
+    // Client From: Booking form saves a "Booked On" date, Billing (walk-in) does not
+    const fromBooking = customerBookings.some(b => !!b.bookedOn)
+    const fromBilling = customerBookings.some(b => !b.bookedOn)
+    const clientFrom =
+      fromBooking && fromBilling ? 'Billing & Booking'
+      : fromBooking ? 'Booking'
+      : fromBilling ? 'Billing'
+      : '—'
+
+    return {
+      id: c.id,
+      name: c.name,
+      phone: c.phone,
+      email: c.email || '',
+      service: serviceName,
+      stylist: staffData?.name || '—',
+      date: latest?.date || c.createdAt,
+      time: latest?.startTime || latest?.time,
+      amount,
+      status: bookingStatus,
+      paymentMethod: latest?.paymentMethod || '—',
+      clientFrom,
+      // Extra detail fields shown in View / Edit modals
+      gender: c.gender || '',
+      loyaltyPoints: c.loyaltyPoints || 0,
+      totalVisits: c.totalVisits || 0,
+      notes: latest?.notes || c.notes || '',
+    }
+  }), [filtered, bookings])
+
+  // ── Status filter ─────────────────────────────────────────────────────────
+  const rows = useMemo(() => {
+    if (filterStatus === 'all') return allRows
+    if (filterStatus === 'completed') return allRows.filter(r => r.status === 'completed')
+    if (filterStatus === 'pending') return allRows.filter(r =>
+      r.status !== 'completed' && r.status !== 'active' && r.status !== 'cancelled'
+    )
+    if (filterStatus === 'cancelled') return allRows.filter(r => r.status === 'cancelled')
+    return allRows
+  }, [allRows, filterStatus])
+
+  // ── Metrics ───────────────────────────────────────────────────────────────
+  const metrics = useMemo(() => ({
+    total:     allRows.length,
+    completed: allRows.filter(r => r.status === 'completed').length,
+    pending:   allRows.filter(r => r.status !== 'completed' && r.status !== 'active' && r.status !== 'cancelled').length,
+    cancelled: allRows.filter(r => r.status === 'cancelled').length,
+    revenue:   allRows
+      .filter(r => r.status === 'completed')
+      .reduce((s, r) => s + (r.amount as number), 0),
+  }), [allRows])
 
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
@@ -170,65 +342,62 @@ export default function ClientsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Search */}
-          <div className="relative max-w-xs flex-1">
-            <Search
-              size={16}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2"
-              style={{ color: 'var(--text-secondary)' }}
-            />
-            <input
-              type="text"
-              placeholder="Search clients..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-              style={{ border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-primary)' }}
-            />
-          </div>
-
-          {/* Add client */}
-          <button
-            onClick={() => setShowModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm font-semibold shrink-0"
-            style={{ background: 'linear-gradient(135deg,var(--accent),#9333EA)' }}
-          >
-            <Plus size={15} /> Add Client
-          </button>
-        </div>
+        {/* Add client */}
+        <button
+          onClick={() => setShowModal(true)}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm font-semibold shrink-0"
+          style={{ background: 'linear-gradient(135deg,var(--accent),#9333EA)' }}
+        >
+          <Plus size={15} /> Add Client
+        </button>
       </div>
 
-      {/* Table */}
-      {isLoading ? (
-        <div className="py-20 text-center text-text-secondary">Loading clients...</div>
-      ) : (
-        <DataTable
-          rows={rows}
-          onSendMsg={row => toast(`Send message to ${row.phone}`, { icon: '💬' })}
-          onEdit={(_orig, updated) => editMutation.mutate(updated)}
-          onDelete={row => deleteMutation.mutate(row.id)}
-          extraFields={[
-            { key: 'gender',        label: 'Gender' },
-            { key: 'loyaltyPoints', label: 'Loyalty Points' },
-            { key: 'totalVisits',   label: 'Total Visits' },
-            { key: 'notes',         label: 'Notes' },
-            {
-              key: 'paymentStatus',
-              label: 'Payment Status',
-              type: 'select',
-              options: ['pending', 'completed'],
-            },
-          ]}
-          emptyMessage="No clients found"
+      {/* Stats Cards */}
+      <KpiCards values={metrics} />
+
+      {/* Table — search, status filter and Export share one line */}
+      <DataTable
+        rows={rows}
+        loading={isLoading}
+        toolbar={
+          <>
+            {/* Search */}
+            <SearchInput value={search} onChange={setSearch} placeholder="Search by name or phone..." />
+
+            {/* Status filter — shared component */}
+            <StatusFilter className="ml-auto" value={filterStatus} onChange={setFilterStatus} />
+          </>
+        }
+        headers={CLIENTS_HEADERS}
+        onSendMsg={row => toast(`Send message to ${row.phone}`, { icon: '💬' })}
+        onEdit={(_orig, updated) => editMutation.mutate(updated)}
+        onDelete={row => deleteMutation.mutate(row.id)}
+        onNameClick={handleNameClick}
+        statusOptions={STATUS_OPTIONS}
+        extraFields={[
+          { key: 'gender',        label: 'Gender' },
+          { key: 'loyaltyPoints', label: 'Loyalty Points' },
+          { key: 'totalVisits',   label: 'Total Visits' },
+          { key: 'notes',         label: 'Notes' },
+        ]}
+        emptyMessage="No clients found"
+      />
+
+      {/* Customer History Modal */}
+      {historyModal && (
+        <CustomerHistoryModal
+          customerName={historyModal.name}
+          customerPhone={historyModal.phone}
+          bookings={historyModal.bookings}
+          onClose={() => setHistoryModal(null)}
         />
       )}
 
       {/* Add Client Modal */}
-      {showModal && (
+      {showModal && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background-secondary/50 backdrop-blur-sm">
           <div
-            className="w-full max-w-2xl overflow-hidden rounded-2xl shadow-2xl"
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl"
             style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}
           >
             <div className="h-1 bg-gradient-to-r from-[var(--accent)] via-[#9333EA] to-[var(--accent-dark)]" />
@@ -254,7 +423,8 @@ export default function ClientsPage() {
               <ClientForm onClose={() => setShowModal(false)} onSave={data => addMutation.mutate(data)} />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

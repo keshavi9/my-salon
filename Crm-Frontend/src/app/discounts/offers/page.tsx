@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Percent, Plus, Edit2, Trash2, X, Save, Tag, Clock, Zap, Gift, Star, Users } from 'lucide-react'
 import ImageCapture from '@/components/ui/ImageCapture'
 import VerticalCard from '@/components/ui/VerticalCard'
@@ -203,9 +204,9 @@ export default function OffersPage() {
       )}
 
       {/* Modal */}
-      {showModal && (
+      {showModal && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background-secondary/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
             <div className="h-1" style={{ background: 'linear-gradient(135deg,var(--accent),var(--accent-dark))' }} />
             <div className="p-6">
               <div className="flex items-center justify-between mb-5">
@@ -282,7 +283,8 @@ export default function OffersPage() {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

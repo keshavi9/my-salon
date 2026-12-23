@@ -200,10 +200,15 @@ export interface Transaction {
   time: string; client: string; service: string; staff: string; method: string; amount: number
 }
 
+export type ReorderStatus = 'ordered' | 'received' | 'cancelled'
+
 export interface InventoryProduct {
   id: number; name: string; sku: string; category: string; stock: number
   minThreshold: number; unit: string; costPrice: number; sellingPrice: number
   isConsumable: boolean; usagePerService: number
+  supplier: string; lastOrderDate: string
+  reorderRequested: boolean
+  reorderStatus: ReorderStatus
 }
 
 export const BRANCH_STAFF: Record<BranchId, StaffMember[]> = {
@@ -272,24 +277,24 @@ export const BRANCH_TRANSACTIONS: Record<BranchId, Transaction[]> = {
 
 export const BRANCH_INVENTORY: Record<BranchId, InventoryProduct[]> = {
   main: [
-    { id: 1, name: 'ABC Shampoo',         sku: 'SHP001', category: 'Shampoo',     stock: 15, minThreshold: 10, unit: 'bottle', costPrice: 200, sellingPrice: 350,  isConsumable: true,  usagePerService: 1 },
-    { id: 2, name: 'XYZ Hair Color',      sku: 'CLR001', category: 'Color',       stock: 3,  minThreshold: 5,  unit: 'bottle', costPrice: 800, sellingPrice: 1200, isConsumable: true,  usagePerService: 1 },
-    { id: 3, name: 'Premium Conditioner', sku: 'CND001', category: 'Conditioner', stock: 25, minThreshold: 10, unit: 'bottle', costPrice: 150, sellingPrice: 280,  isConsumable: true,  usagePerService: 1 },
-    { id: 4, name: 'Hair Treatment Oil',  sku: 'TRT001', category: 'Treatment',   stock: 0,  minThreshold: 5,  unit: 'bottle', costPrice: 300, sellingPrice: 500,  isConsumable: false, usagePerService: 0 },
-    { id: 5, name: 'Styling Gel',         sku: 'STY001', category: 'Styling',     stock: 18, minThreshold: 8,  unit: 'bottle', costPrice: 180, sellingPrice: 320,  isConsumable: true,  usagePerService: 1 },
+    { id: 1, name: 'ABC Shampoo',         sku: 'SHP001', category: 'Shampoo',     stock: 15, minThreshold: 10, unit: 'bottle', costPrice: 200,  sellingPrice: 350,  isConsumable: true,  usagePerService: 1, supplier: 'Beauty Supplies Co',    lastOrderDate: '2024-01-10', reorderRequested: false, reorderStatus: 'ordered' },
+    { id: 2, name: 'XYZ Hair Color',      sku: 'CLR001', category: 'Color',       stock: 3,  minThreshold: 5,  unit: 'bottle', costPrice: 800,  sellingPrice: 1200, isConsumable: true,  usagePerService: 1, supplier: 'Professional Hair Ltd', lastOrderDate: '2024-01-08', reorderRequested: false, reorderStatus: 'ordered' },
+    { id: 3, name: 'Premium Conditioner', sku: 'CND001', category: 'Conditioner', stock: 25, minThreshold: 10, unit: 'bottle', costPrice: 150,  sellingPrice: 280,  isConsumable: true,  usagePerService: 1, supplier: 'Beauty Supplies Co',    lastOrderDate: '2024-01-12', reorderRequested: false, reorderStatus: 'ordered' },
+    { id: 4, name: 'Hair Treatment Oil',  sku: 'TRT001', category: 'Treatment',   stock: 0,  minThreshold: 5,  unit: 'bottle', costPrice: 300,  sellingPrice: 500,  isConsumable: false, usagePerService: 0, supplier: 'Salon Pro Supplies',    lastOrderDate: '2024-01-05', reorderRequested: false, reorderStatus: 'ordered' },
+    { id: 5, name: 'Styling Gel',         sku: 'STY001', category: 'Styling',     stock: 18, minThreshold: 8,  unit: 'bottle', costPrice: 180,  sellingPrice: 320,  isConsumable: true,  usagePerService: 1, supplier: 'Style Hub Traders',     lastOrderDate: '2024-01-15', reorderRequested: false, reorderStatus: 'ordered' },
   ],
   satellite: [
-    { id: 1, name: 'Nail Color Set',      sku: 'NCL001', category: 'Nails',       stock: 22, minThreshold: 8,  unit: 'set',    costPrice: 300, sellingPrice: 550,  isConsumable: true,  usagePerService: 1 },
-    { id: 2, name: 'Face Serum',          sku: 'FSR001', category: 'Skincare',    stock: 4,  minThreshold: 6,  unit: 'bottle', costPrice: 600, sellingPrice: 950,  isConsumable: true,  usagePerService: 1 },
-    { id: 3, name: 'Color Developer',     sku: 'CDV001', category: 'Color',       stock: 5,  minThreshold: 5,  unit: 'bottle', costPrice: 500, sellingPrice: 800,  isConsumable: true,  usagePerService: 1 },
-    { id: 4, name: 'Wax Strips',          sku: 'WXS001', category: 'Waxing',      stock: 80, minThreshold: 20, unit: 'pack',   costPrice: 120, sellingPrice: 200,  isConsumable: true,  usagePerService: 5 },
+    { id: 1, name: 'Nail Color Set',      sku: 'NCL001', category: 'Nails',       stock: 22, minThreshold: 8,  unit: 'set',    costPrice: 300,  sellingPrice: 550,  isConsumable: true,  usagePerService: 1, supplier: 'Nail Art Supplies',     lastOrderDate: '2024-01-14', reorderRequested: false, reorderStatus: 'ordered' },
+    { id: 2, name: 'Face Serum',          sku: 'FSR001', category: 'Skincare',    stock: 4,  minThreshold: 6,  unit: 'bottle', costPrice: 600,  sellingPrice: 950,  isConsumable: true,  usagePerService: 1, supplier: 'Skincare Distributors', lastOrderDate: '2024-01-03', reorderRequested: false, reorderStatus: 'ordered' },
+    { id: 3, name: 'Color Developer',     sku: 'CDV001', category: 'Color',       stock: 5,  minThreshold: 5,  unit: 'bottle', costPrice: 500,  sellingPrice: 800,  isConsumable: true,  usagePerService: 1, supplier: 'Professional Hair Ltd', lastOrderDate: '2024-01-09', reorderRequested: false, reorderStatus: 'ordered' },
+    { id: 4, name: 'Wax Strips',          sku: 'WXS001', category: 'Waxing',      stock: 80, minThreshold: 20, unit: 'pack',   costPrice: 120,  sellingPrice: 200,  isConsumable: true,  usagePerService: 5, supplier: 'Beauty Supplies Co',    lastOrderDate: '2024-01-11', reorderRequested: false, reorderStatus: 'ordered' },
   ],
   sghighway: [
-    { id: 1, name: 'Bridal Makeup Kit',   sku: 'BMK001', category: 'Makeup',      stock: 8,  minThreshold: 3,  unit: 'kit',    costPrice: 2500,sellingPrice: 4000, isConsumable: false, usagePerService: 0 },
-    { id: 2, name: 'Premium Hair Serum',  sku: 'PHS001', category: 'Treatment',   stock: 8,  minThreshold: 10, unit: 'bottle', costPrice: 800, sellingPrice: 1400, isConsumable: true,  usagePerService: 1 },
-    { id: 3, name: 'Luxury Body Scrub',   sku: 'LBS001', category: 'Body',        stock: 24, minThreshold: 8,  unit: 'jar',    costPrice: 400, sellingPrice: 700,  isConsumable: true,  usagePerService: 1 },
-    { id: 4, name: 'Keratin Treatment',   sku: 'KTR001', category: 'Hair',        stock: 0,  minThreshold: 4,  unit: 'bottle', costPrice: 1200,sellingPrice: 2000, isConsumable: true,  usagePerService: 1 },
-    { id: 5, name: 'Nail Extension Kit',  sku: 'NEK001', category: 'Nails',       stock: 12, minThreshold: 5,  unit: 'kit',    costPrice: 600, sellingPrice: 1000, isConsumable: true,  usagePerService: 1 },
+    { id: 1, name: 'Bridal Makeup Kit',   sku: 'BMK001', category: 'Makeup',      stock: 8,  minThreshold: 3,  unit: 'kit',    costPrice: 2500, sellingPrice: 4000, isConsumable: false, usagePerService: 0, supplier: 'Glam Studio Imports',   lastOrderDate: '2024-01-07', reorderRequested: false, reorderStatus: 'ordered' },
+    { id: 2, name: 'Premium Hair Serum',  sku: 'PHS001', category: 'Treatment',   stock: 8,  minThreshold: 10, unit: 'bottle', costPrice: 800,  sellingPrice: 1400, isConsumable: true,  usagePerService: 1, supplier: 'Salon Pro Supplies',    lastOrderDate: '2024-01-06', reorderRequested: false, reorderStatus: 'ordered' },
+    { id: 3, name: 'Luxury Body Scrub',   sku: 'LBS001', category: 'Body',        stock: 24, minThreshold: 8,  unit: 'jar',    costPrice: 400,  sellingPrice: 700,  isConsumable: true,  usagePerService: 1, supplier: 'Wellness Traders',      lastOrderDate: '2024-01-13', reorderRequested: false, reorderStatus: 'ordered' },
+    { id: 4, name: 'Keratin Treatment',   sku: 'KTR001', category: 'Hair',        stock: 0,  minThreshold: 4,  unit: 'bottle', costPrice: 1200, sellingPrice: 2000, isConsumable: true,  usagePerService: 1, supplier: 'Professional Hair Ltd', lastOrderDate: '2024-01-04', reorderRequested: false, reorderStatus: 'ordered' },
+    { id: 5, name: 'Nail Extension Kit',  sku: 'NEK001', category: 'Nails',       stock: 12, minThreshold: 5,  unit: 'kit',    costPrice: 600,  sellingPrice: 1000, isConsumable: true,  usagePerService: 1, supplier: 'Nail Art Supplies',     lastOrderDate: '2024-01-16', reorderRequested: false, reorderStatus: 'ordered' },
   ],
 }
 
@@ -364,7 +369,7 @@ export const BRANCH_REVENUE_TREND: Record<BranchId, RevenueTrendPoint[]> = {
   ],
 }
 
-// ── Zustand store ─────────────────────────────────────────────────────────────
+// ── Location Zustand store ────────────────────────────────────────────────────
 interface LocationState {
   branchId: BranchId
   setBranch: (id: BranchId) => void
@@ -377,5 +382,39 @@ export const useLocationStore = create<LocationState>()(
       setBranch: (id) => set({ branchId: id }),
     }),
     { name: 'location-storage' }
+  )
+)
+
+// ── Inventory Zustand store (shared between inventory and reorder pages) ───────
+interface InventoryState {
+  allProducts: Record<BranchId, InventoryProduct[]>
+  setProducts: (branchId: BranchId, updater: (prev: InventoryProduct[]) => InventoryProduct[]) => void
+  resetBranch: (branchId: BranchId) => void
+}
+
+export const useInventoryStore = create<InventoryState>()(
+  persist(
+    (set) => ({
+      allProducts: {
+        main:      [...BRANCH_INVENTORY.main],
+        satellite: [...BRANCH_INVENTORY.satellite],
+        sghighway: [...BRANCH_INVENTORY.sghighway],
+      },
+      setProducts: (branchId, updater) =>
+        set((state) => ({
+          allProducts: {
+            ...state.allProducts,
+            [branchId]: updater(state.allProducts[branchId]),
+          },
+        })),
+      resetBranch: (branchId) =>
+        set((state) => ({
+          allProducts: {
+            ...state.allProducts,
+            [branchId]: [...BRANCH_INVENTORY[branchId]],
+          },
+        })),
+    }),
+    { name: 'salon-inventory' }
   )
 )

@@ -2,13 +2,34 @@ const { Op } = require('sequelize')
 const Customer = require('../models/Customer')
 const Booking = require('../models/Booking')
 const Payment = require('../models/Payment')
+const Staff = require('../models/Staff')
 const asyncHandler = require('express-async-handler')
 const { z } = require('zod')
 
 const customerSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   phone: z.string().min(1, 'Phone is required'),
-  email: z.string().email('Invalid email').optional().or(z.literal('')),
+  email: z.preprocess(v => (v === '' || v == null ? null : v), z.string().email('Invalid email').nullable().optional()),
+  gender: z.preprocess(v => (v === '' || v == null ? null : v), z.enum(['male', 'female', 'other']).nullable().optional()),
+  dateOfBirth: z.preprocess(v => (v === '' || v == null ? null : v), z.string().nullable().optional()),
+  notes: z.string().optional(),
+})
+
+const customerUpdateSchema = z.object({
+  name: z.string().min(1).optional(),
+  phone: z.string().min(1).optional(),
+  email: z.preprocess(
+    v => v === undefined ? undefined : (v === '' || v === null ? null : v),
+    z.string().email('Invalid email').nullable().optional()
+  ),
+  gender: z.preprocess(
+    v => v === undefined ? undefined : (v === '' || v === null ? null : v),
+    z.enum(['male', 'female', 'other']).nullable().optional()
+  ),
+  dateOfBirth: z.preprocess(
+    v => v === undefined ? undefined : (v === '' || v === null ? null : v),
+    z.string().nullable().optional()
+  ),
   notes: z.string().optional(),
 })
 
@@ -65,8 +86,12 @@ exports.update = asyncHandler(async (req, res) => {
     res.status(404)
     throw new Error('Customer not found')
   }
-  const validated = customerSchema.partial().parse(req.body)
-  await customer.update(validated)
+  const validated = customerUpdateSchema.parse(req.body)
+  // Only update fields that were explicitly sent in the request body
+  const fieldsToUpdate = Object.fromEntries(
+    Object.entries(validated).filter(([_, v]) => v !== undefined)
+  )
+  await customer.update(fieldsToUpdate)
   res.json({ success: true, message: 'Customer updated', data: customer })
 })
 
@@ -76,6 +101,20 @@ exports.remove = asyncHandler(async (req, res) => {
     res.status(404)
     throw new Error('Customer not found')
   }
+
+  // Deleting would orphan (or cascade away) the customer's bookings and payments
+  const [bookingCount, paymentCount] = await Promise.all([
+    Booking.count({ where: { customerId: customer.id } }),
+    Payment.count({ where: { customerId: customer.id } }),
+  ])
+  if (bookingCount > 0 || paymentCount > 0) {
+    res.status(409)
+    throw new Error(
+      `Cannot delete a customer who has ${bookingCount} booking(s) and ${paymentCount} payment(s). ` +
+      `Delete or reassign those records first.`
+    )
+  }
+
   await customer.destroy()
   res.json({ success: true, message: 'Customer deleted' })
 })
@@ -90,7 +129,10 @@ exports.getHistory = asyncHandler(async (req, res) => {
   const [bookings, payments] = await Promise.all([
     Booking.findAll({
       where: { customerId: customer.id },
-      order: [['date', 'DESC'], ['startTime', 'DESC']],
+      include: [
+        { model: Staff, as: 'staff', attributes: ['id', 'name'] },
+      ],
+      order: [['createdAt', 'DESC'], ['startTime', 'DESC']],
     }),
     Payment.findAll({
       where: { customerId: customer.id },

@@ -2,7 +2,7 @@
 
 import {
   Bell, Search, Moon, Sun, LogOut, MapPin, ChevronDown,
-  Check, UserPlus, Settings,
+  Check, UserPlus, Settings, Menu,
 } from 'lucide-react'
 import { useThemeStore } from '@/store/themeStore'
 import { useAuthStore } from '@/store/authStore'
@@ -11,7 +11,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
-export default function Header() {
+export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
   const { theme, toggleTheme } = useThemeStore()
   const { user, logout } = useAuthStore()
   const { branchId, setBranch } = useLocationStore()
@@ -24,7 +24,7 @@ export default function Header() {
 
   return (
     <header
-      className="h-16 px-5 flex items-center justify-between sticky top-0 z-40 gap-4"
+      className="h-16 px-3 sm:px-5 flex items-center justify-between sticky top-0 z-40 gap-2 sm:gap-4"
       style={{
         background: 'var(--header-bg)',
         borderBottom: '1px solid var(--header-border)',
@@ -32,8 +32,19 @@ export default function Header() {
         backdropFilter: 'blur(12px)',
       }}
     >
+      {/* Mobile menu button */}
+      <button
+        type="button"
+        onClick={onMenuClick}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl lg:hidden"
+        style={{ background: 'var(--hover)', color: 'var(--accent)', border: '1px solid var(--border)' }}
+        aria-label="Open menu"
+      >
+        <Menu size={17} />
+      </button>
+
       {/* Search */}
-      <div className="relative w-64 shrink-0">
+      <div className="relative hidden w-64 shrink-0 md:block">
         <Search
           className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
           size={14}
@@ -58,7 +69,7 @@ export default function Header() {
         <div className="relative">
           <button
             onClick={() => setShowLocMenu(p => !p)}
-            className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-all duration-150 hover:-translate-y-px"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-semibold transition-all duration-150 hover:-translate-y-px sm:w-auto sm:gap-2 sm:px-3"
             style={{
               background: 'var(--accent-light)',
               color: 'var(--accent)',
@@ -69,7 +80,7 @@ export default function Header() {
             <span className="hidden sm:block max-w-[120px] truncate">{activeBranch.short}</span>
             <ChevronDown
               size={12}
-              className={`transition-transform duration-200 ${showLocMenu ? 'rotate-180' : ''}`}
+              className={`hidden transition-transform duration-200 sm:block ${showLocMenu ? 'rotate-180' : ''}`}
             />
           </button>
 
@@ -77,7 +88,7 @@ export default function Header() {
             <>
               <div className="fixed inset-0 z-40" onClick={() => setShowLocMenu(false)} />
               <div
-                className="dropdown-menu absolute right-0 z-50 mt-2 w-68 overflow-hidden rounded-2xl shadow-xl"
+                className="dropdown-menu fixed left-3 right-3 top-[68px] z-50 overflow-hidden rounded-2xl shadow-xl sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-68"
                 style={{
                   background: 'var(--bg-secondary)',
                   border: '1px solid var(--border)',
@@ -132,7 +143,7 @@ export default function Header() {
         {/* New Billing CTA */}
         <Link
           href="/booking/walkin"
-          className="btn-press flex items-center gap-1.5 rounded-xl px-3.5 h-9 text-xs font-bold text-white transition-all duration-150 hover:-translate-y-px"
+          className="btn-press flex h-9 w-9 items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-white transition-all duration-150 hover:-translate-y-px sm:w-auto sm:px-3.5"
           style={{
             background: 'linear-gradient(135deg, var(--accent), var(--accent-dark))',
             boxShadow: 'var(--shadow-md)',
@@ -155,25 +166,11 @@ export default function Header() {
           }
         </button>
 
-        {/* Notifications */}
-        <Link
-          href="/notifications"
-          className="w-9 h-9 rounded-xl flex items-center justify-center relative transition-all duration-150 hover:-translate-y-px hover:shadow-sm"
-          style={{ background: 'var(--hover)', color: 'var(--accent)', border: '1px solid var(--border)' }}
-          aria-label="Notifications"
-        >
-          <Bell size={15} />
-          <span
-            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full notif-badge"
-            style={{ background: 'var(--success)', boxShadow: '0 0 0 2px var(--header-bg)' }}
-          />
-        </Link>
-
         {/* User menu */}
         <div className="relative">
           <button
             onClick={() => setShowUserMenu(!showUserMenu)}
-            className="flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-xl transition-all duration-150 hover:shadow-sm"
+            className="flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-150 hover:shadow-sm sm:h-auto sm:w-auto sm:gap-2 sm:py-1.5 sm:pl-1.5 sm:pr-3"
             style={{ background: 'var(--hover)', border: '1px solid var(--border)' }}
           >
             <div
@@ -192,7 +189,7 @@ export default function Header() {
             </div>
             <ChevronDown
               size={12}
-              className={`transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`}
+              className={`hidden transition-transform duration-200 sm:block ${showUserMenu ? 'rotate-180' : ''}`}
               style={{ color: 'var(--text-secondary)' }}
             />
           </button>
@@ -201,7 +198,7 @@ export default function Header() {
             <>
               <div className="fixed inset-0 z-40" onClick={() => setShowUserMenu(false)} />
               <div
-                className="dropdown-menu absolute right-0 mt-2 w-44 rounded-2xl overflow-hidden z-50"
+                className="dropdown-menu absolute right-0 mt-2 w-48 rounded-2xl overflow-hidden z-50"
                 style={{
                   background: 'var(--bg-secondary)',
                   border: '1px solid var(--border)',
@@ -210,6 +207,17 @@ export default function Header() {
               >
                 <div className="h-0.5 bg-gradient-to-r from-violet-500 to-fuchsia-500" />
                 <div className="py-1.5">
+                  <button
+                    type="button"
+                    onClick={() => { setShowUserMenu(false); router.push('/notifications') }}
+                    className="w-full px-4 py-2.5 text-left flex items-center gap-3 text-sm font-medium transition-colors duration-100"
+                    style={{ color: 'var(--text-primary)' }}
+                    onMouseEnter={e => (e.currentTarget.style.background = 'var(--hover)')}
+                    onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    <Bell size={14} style={{ color: 'var(--text-secondary)' }} />
+                    <span>Notifications</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => { setShowUserMenu(false); router.push('/settings') }}

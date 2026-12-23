@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { Calendar, ChevronLeft, ChevronRight, Clock, User, Scissors, Phone, MapPin, Plus, Filter, Save, X } from 'lucide-react'
 import { useBookingStore, type BookingEntry } from '@/store/bookingStore'
@@ -184,8 +185,8 @@ export default function CalendarPage() {
       </div>
 
       {/* Calendar Grid */}
-      <div className="overflow-hidden rounded-2xl border border-border/60 bg-background-secondary/70 backdrop-blur-xl shadow-lg dark:border-transparent dark:bg-background-secondary/70 dark:shadow-xl dark:shadow-zinc-700/90">
-        <div className="grid grid-cols-5 divide-x divide-border dark:divide-zinc-800/60">
+      <div className="overflow-x-auto rounded-2xl border border-border/60 bg-background-secondary/70 backdrop-blur-xl shadow-lg dark:border-transparent dark:bg-background-secondary/70 dark:shadow-xl dark:shadow-zinc-700/90">
+        <div className="grid min-w-[640px] grid-cols-5 divide-x divide-border dark:divide-zinc-800/60">
           {/* Time Column */}
           <div className="col-span-1 bg-background/50 dark:bg-background/20">
             <div className="flex h-16 items-center justify-center border-b border-border font-semibold text-xs text-text-secondary dark:border-border/60 dark:text-text-secondary">
@@ -311,7 +312,7 @@ export default function CalendarPage() {
       </div>
 
       {/* Booking Details Modal */}
-      {selectedBooking && (
+      {selectedBooking && createPortal(
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-background-secondary/60 backdrop-blur-sm"
           onClick={() => setSelectedBooking(null)}
@@ -554,7 +555,8 @@ export default function CalendarPage() {
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

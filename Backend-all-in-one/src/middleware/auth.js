@@ -7,8 +7,8 @@ const User = require('../models/User')
 //    — this closes the "ghost user" gap where a deleted/deactivated
 //    account remains authenticated for the full token lifetime (7 days).
 module.exports = async (req, res, next) => {
-  const token = req.headers.authorization?.split(' ')[1]
-  if (!token) return res.status(401).json({ success: false, message: 'No token, unauthorized' })
+  const [scheme, token] = (req.headers.authorization || '').split(' ')
+  if (scheme !== 'Bearer' || !token) return res.status(401).json({ success: false, message: 'No token, unauthorized' })
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET)
@@ -29,7 +29,12 @@ module.exports = async (req, res, next) => {
     // role changes made after token issuance are also honoured.
     req.user = { id: user.id, role: user.role }
     next()
-  } catch {
-    res.status(401).json({ success: false, message: 'Invalid or expired token' })
+  } catch (err) {
+    // Only token problems are the client's fault (401). Anything else — e.g. a
+    // database outage — is a server error and must not look like a bad token.
+    if (['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(err.name)) {
+      return res.status(401).json({ success: false, message: 'Invalid or expired token' })
+    }
+    next(err)
   }
 }

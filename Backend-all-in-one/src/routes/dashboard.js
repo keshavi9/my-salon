@@ -1,6 +1,7 @@
 const router = require('express').Router()
 const { getDashboardData } = require('../controllers/dashboardController')
 const auth = require('../middleware/auth')
+const roleGuard = require('../middleware/roleGuard')
 
 /**
  * @openapi
@@ -26,7 +27,8 @@ const auth = require('../middleware/auth')
  *       401: { description: Unauthorized }
  */
 router.use(auth)
-router.get('/', getDashboardData)
+// Dashboard shows revenue and customer totals — not for stylists
+router.get('/', roleGuard(['admin', 'manager', 'receptionist']), getDashboardData)
 
 module.exports = router
 

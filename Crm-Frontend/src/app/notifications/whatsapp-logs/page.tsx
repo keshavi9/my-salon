@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Bell, CheckCircle2, XCircle, Clock, Search, MessageSquare } from 'lucide-react'
+import { Bell, CheckCircle2, XCircle, Clock, MessageSquare } from 'lucide-react'
+import SearchInput from '@/components/ui/SearchInput'
 
 const logs = [
   { id: 1, type: 'Booking Confirmation', client: 'Priya Sharma',  avatar: 'PS', color: 'bg-rose-500', phone: '+91 98765 43210', sentAt: '2024-01-15 10:05', status: 'Delivered', template: 'booking_confirm' },
@@ -63,12 +64,7 @@ export default function WhatsAppLogsPage() {
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-secondary)' }} />
-          <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by client or type…"
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-            style={{ border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-primary)' }} />
-        </div>
+        <SearchInput value={search} onChange={setSearch} placeholder="Search by client or type…" />
         <div className="flex gap-2">
           {['All', 'Delivered', 'Pending', 'Failed'].map(s => (
             <button key={s} onClick={() => setStatusFilter(s)}

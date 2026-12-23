@@ -1,61 +1,82 @@
 'use client'
 
 import { useState } from 'react'
-import { ShoppingCart, Plus, Trash2, Package } from 'lucide-react'
-
-const SUPPLIERS = [
-  'Beauty Supplies Co',
-  'Professional Hair Ltd',
-  'Skincare Distributors',
-  'Nail Art Supplies',
-]
-
-const PRODUCTS = [
-  { id: 1, name: 'Shampoo - Loreal Pro', unit: 'bottles' },
-  { id: 2, name: 'Hair Color - Schwarzkopf', unit: 'tubes' },
-  { id: 3, name: 'Conditioner - Kerastase', unit: 'bottles' },
-  { id: 4, name: 'Face Mask - Olay', unit: 'packs' },
-  { id: 5, name: 'Nail Polish - OPI', unit: 'bottles' },
-]
+import { ShoppingCart, Plus, Trash2 } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { useInventoryStore, useLocationStore } from '@/store/locationStore'
 
 export default function PurchaseOrderPage() {
-  const [supplier, setSupplier] = useState('')
+  const { branchId }                 = useLocationStore()
+  const { allProducts, setProducts } = useInventoryStore()
+
+  // Derive unique suppliers and real product list from the live inventory store
+  const products  = allProducts[branchId]
+  const suppliers = Array.from(new Set(products.map(p => p.supplier).filter(Boolean)))
+
+  const [supplier,  setSupplier]  = useState('')
   const [orderDate, setOrderDate] = useState(new Date().toISOString().split('T')[0])
-  const [items, setItems] = useState([{ product: '', quantity: '', price: '' }])
+  const [items, setItems] = useState([{ productId: '', quantity: '', price: '' }])
 
-  const addItem = () => {
-    setItems([...items, { product: '', quantity: '', price: '' }])
+  const addItem    = () => setItems(prev => [...prev, { productId: '', quantity: '', price: '' }])
+  const removeItem = (index: number) => setItems(prev => prev.filter((_, i) => i !== index))
+
+  const updateItem = (index: number, field: string, value: string) =>
+    setItems(prev => prev.map((item, i) => i === index ? { ...item, [field]: value } : item))
+
+  // Auto-fill cost price when product is selected
+  const handleProductSelect = (index: number, productId: string) => {
+    const product = products.find(p => String(p.id) === productId)
+    setItems(prev => prev.map((item, i) =>
+      i === index
+        ? { ...item, productId, price: product ? String(product.costPrice) : '' }
+        : item
+    ))
   }
 
-  const removeItem = (index: number) => {
-    setItems(items.filter((_, i) => i !== index))
-  }
-
-  const updateItem = (index: number, field: string, value: string) => {
-    const newItems = [...items]
-    newItems[index] = { ...newItems[index], [field]: value }
-    setItems(newItems)
-  }
-
-  const calculateTotal = () => {
-    return items.reduce((sum, item) => {
-      const qty = parseFloat(item.quantity) || 0
-      const price = parseFloat(item.price) || 0
-      return sum + (qty * price)
+  const calculateTotal = () =>
+    items.reduce((sum, item) => {
+      const qty   = parseFloat(item.quantity) || 0
+      const price = parseFloat(item.price)    || 0
+      return sum + qty * price
     }, 0)
-  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    console.log({ supplier, orderDate, items, total: calculateTotal() })
-    alert('Purchase order created successfully!')
+
+    // Validate all items have a product selected
+    const invalid = items.some(item => !item.productId || !item.quantity || !item.price)
+    if (invalid) {
+      toast.error('Please complete all item rows before submitting.')
+      return
+    }
+
+    // Update the inventory store: add ordered quantity to current stock and
+    // mark reorderRequested as false since the order has been placed.
+    items.forEach(item => {
+      const id  = Number(item.productId)
+      const qty = parseInt(item.quantity) || 0
+      setProducts(branchId, prev =>
+        prev.map(p =>
+          p.id === id
+            ? { ...p, stock: p.stock + qty, reorderRequested: false, lastOrderDate: orderDate }
+            : p
+        )
+      )
+    })
+
+    toast.success(`Purchase order placed with ${supplier} — stock updated.`)
+
+    // Reset the form
+    setSupplier('')
+    setOrderDate(new Date().toISOString().split('T')[0])
+    setItems([{ productId: '', quantity: '', price: '' }])
   }
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>Create Purchase Order</h1>
-        <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>Order new inventory items</p>
+        <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>Order new inventory items for this branch</p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
@@ -68,12 +89,12 @@ export default function PurchaseOrderPage() {
               <select
                 required
                 value={supplier}
-                onChange={(e) => setSupplier(e.target.value)}
+                onChange={e => setSupplier(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl text-sm"
                 style={{ background: 'var(--hover)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
               >
                 <option value="">Select supplier</option>
-                {SUPPLIERS.map(s => <option key={s} value={s}>{s}</option>)}
+                {suppliers.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
             <div>
@@ -82,7 +103,7 @@ export default function PurchaseOrderPage() {
                 required
                 type="date"
                 value={orderDate}
-                onChange={(e) => setOrderDate(e.target.value)}
+                onChange={e => setOrderDate(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl text-sm"
                 style={{ background: 'var(--hover)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
               />
@@ -107,47 +128,58 @@ export default function PurchaseOrderPage() {
           <div className="space-y-3">
             {items.map((item, index) => (
               <div key={index} className="grid grid-cols-12 gap-3 items-end">
-                <div className="col-span-5">
-                  {index === 0 && <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--text-secondary)' }}>Product</label>}
+                {/* Product */}
+                <div className="col-span-12 sm:col-span-5">
+                  <label className={`block text-xs font-semibold mb-1.5 ${index > 0 ? 'sm:hidden' : ''}`} style={{ color: 'var(--text-secondary)' }}>Product</label>
                   <select
                     required
-                    value={item.product}
-                    onChange={(e) => updateItem(index, 'product', e.target.value)}
+                    value={item.productId}
+                    onChange={e => handleProductSelect(index, e.target.value)}
                     className="w-full px-3 py-2 rounded-lg text-sm"
                     style={{ background: 'var(--hover)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
                   >
                     <option value="">Select product</option>
-                    {PRODUCTS.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
+                    {products.map(p => (
+                      <option key={p.id} value={String(p.id)}>
+                        {p.name} ({p.stock} {p.unit} in stock)
+                      </option>
+                    ))}
                   </select>
                 </div>
-                <div className="col-span-3">
-                  {index === 0 && <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--text-secondary)' }}>Quantity</label>}
+
+                {/* Quantity */}
+                <div className="col-span-5 sm:col-span-3">
+                  <label className={`block text-xs font-semibold mb-1.5 ${index > 0 ? 'sm:hidden' : ''}`} style={{ color: 'var(--text-secondary)' }}>Quantity</label>
                   <input
                     required
                     type="number"
                     min="1"
                     value={item.quantity}
-                    onChange={(e) => updateItem(index, 'quantity', e.target.value)}
+                    onChange={e => updateItem(index, 'quantity', e.target.value)}
                     placeholder="0"
                     className="w-full px-3 py-2 rounded-lg text-sm"
                     style={{ background: 'var(--hover)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
-                <div className="col-span-3">
-                  {index === 0 && <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--text-secondary)' }}>Price (₹)</label>}
+
+                {/* Unit Cost */}
+                <div className="col-span-5 sm:col-span-3">
+                  <label className={`block text-xs font-semibold mb-1.5 ${index > 0 ? 'sm:hidden' : ''}`} style={{ color: 'var(--text-secondary)' }}>Cost Price (₹)</label>
                   <input
                     required
                     type="number"
                     min="0"
                     step="0.01"
                     value={item.price}
-                    onChange={(e) => updateItem(index, 'price', e.target.value)}
+                    onChange={e => updateItem(index, 'price', e.target.value)}
                     placeholder="0.00"
                     className="w-full px-3 py-2 rounded-lg text-sm"
                     style={{ background: 'var(--hover)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
-                <div className="col-span-1">
+
+                {/* Remove */}
+                <div className="col-span-2 sm:col-span-1">
                   {items.length > 1 && (
                     <button
                       type="button"

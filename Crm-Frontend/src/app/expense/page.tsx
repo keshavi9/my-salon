@@ -2,10 +2,8 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import {
-  Plus, Search, Wallet, Trash2, TrendingDown, ShoppingCart,
-  Zap, Wrench, MoreHorizontal, ArrowUpRight, Receipt, MapPin,
-} from 'lucide-react'
+import { Plus, Wallet, Trash2, TrendingDown, ShoppingCart, Zap, Wrench, MoreHorizontal, ArrowUpRight, Receipt, MapPin } from 'lucide-react'
+import SearchInput from '@/components/ui/SearchInput'
 import { useLocationStore, BRANCHES, type BranchId } from '@/store/locationStore'
 
 interface Expense {
@@ -188,12 +186,7 @@ export default function ExpensePage() {
 
       {/* ── Filters ── */}
       <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1 max-w-sm">
-          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-secondary" />
-          <input type="text" placeholder="Search expenses..." value={search} onChange={e => setSearch(e.target.value)}
-            className="w-full rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-            style={{ border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-primary)' }} />
-        </div>
+        <SearchInput value={search} onChange={setSearch} placeholder="Search expenses..." />
         <div className="flex flex-wrap gap-1.5">
           {CATEGORIES.map(c => (
             <button key={c} onClick={() => setCategory(c)}

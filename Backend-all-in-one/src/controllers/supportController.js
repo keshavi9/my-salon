@@ -76,6 +76,10 @@ const ticketStatusSchema = z.object({
   }),
 })
 
+// Admins and managers see every ticket; everyone else only sees tickets they opened
+const isTicketManager = (user) => ['admin', 'manager'].includes(user.role)
+const ticketScope = (req) => (isTicketManager(req.user) ? {} : { createdBy: req.user.id })
+
 exports.createTicket = asyncHandler(async (req, res) => {
   const validated = ticketSchema.parse(req.body)
   const ticketId = `TKT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${uuidv4().slice(0, 8).toUpperCase()}`
@@ -83,6 +87,7 @@ exports.createTicket = asyncHandler(async (req, res) => {
   const ticket = await SupportTicket.create({
     ...validated,
     ticketId,
+    createdBy: req.user.id,
     status: 'open',
   })
 
@@ -100,7 +105,7 @@ exports.createTicket = asyncHandler(async (req, res) => {
 
 exports.getAllTickets = asyncHandler(async (req, res) => {
   const { status, category, priority, search, page, limit } = req.query
-  const where = {}
+  const where = { ...ticketScope(req) }
   if (status && status !== 'all') where.status = status
   if (category) where.category = category
   if (priority) where.priority = priority
@@ -125,7 +130,7 @@ exports.getAllTickets = asyncHandler(async (req, res) => {
 })
 
 exports.getTicketById = asyncHandler(async (req, res) => {
-  const ticket = await SupportTicket.findOne({ where: { ticketId: req.params.ticketId } })
+  const ticket = await SupportTicket.findOne({ where: { ticketId: req.params.ticketId, ...ticketScope(req) } })
   if (!ticket) {
     res.status(404)
     throw new Error('Ticket not found')
@@ -134,7 +139,7 @@ exports.getTicketById = asyncHandler(async (req, res) => {
 })
 
 exports.updateTicketStatus = asyncHandler(async (req, res) => {
-  const ticket = await SupportTicket.findOne({ where: { ticketId: req.params.ticketId } })
+  const ticket = await SupportTicket.findOne({ where: { ticketId: req.params.ticketId, ...ticketScope(req) } })
   if (!ticket) {
     res.status(404)
     throw new Error('Ticket not found')
@@ -151,33 +156,40 @@ exports.updateTicketStatus = asyncHandler(async (req, res) => {
 })
 
 exports.addMessage = asyncHandler(async (req, res) => {
-  const ticket = await SupportTicket.findOne({ where: { ticketId: req.params.ticketId } })
+  const ticket = await SupportTicket.findOne({ where: { ticketId: req.params.ticketId, ...ticketScope(req) } })
   if (!ticket) {
     res.status(404)
     throw new Error('Ticket not found')
   }
   const validated = messageSchema.parse(req.body)
-  const messages = [...(ticket.messages || []), { ...validated, createdAt: new Date() }]
+  const messages = [
+    ...(ticket.messages || []),
+    // isAdmin comes from the user's role, never from the request body
+    { ...validated, isAdmin: isTicketManager(req.user), createdAt: new Date() },
+  ]
   await ticket.update({ messages })
   res.json({ success: true, message: 'Message added successfully', data: ticket })
 })
 
 exports.getTicketStats = asyncHandler(async (req, res) => {
+  const scope = ticketScope(req)
   const [total, open, inProgress, resolved, closed] = await Promise.all([
-    SupportTicket.count(),
-    SupportTicket.count({ where: { status: 'open' } }),
-    SupportTicket.count({ where: { status: 'in-progress' } }),
-    SupportTicket.count({ where: { status: 'resolved' } }),
-    SupportTicket.count({ where: { status: 'closed' } }),
+    SupportTicket.count({ where: scope }),
+    SupportTicket.count({ where: { ...scope, status: 'open' } }),
+    SupportTicket.count({ where: { ...scope, status: 'in-progress' } }),
+    SupportTicket.count({ where: { ...scope, status: 'resolved' } }),
+    SupportTicket.count({ where: { ...scope, status: 'closed' } }),
   ])
 
   const byCategoryRaw = await SupportTicket.findAll({
     attributes: [['category', '_id'], [sequelize.fn('COUNT', '*'), 'count']],
+    where: scope,
     group: ['category'],
     raw: true,
   })
   const byPriorityRaw = await SupportTicket.findAll({
     attributes: [['priority', '_id'], [sequelize.fn('COUNT', '*'), 'count']],
+    where: scope,
     group: ['priority'],
     raw: true,
   })

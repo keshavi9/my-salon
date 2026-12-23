@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Search, Gift, Star, TrendingUp } from 'lucide-react'
+import { Gift, Star, TrendingUp } from 'lucide-react'
+import SearchInput from '@/components/ui/SearchInput'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
 import Loader from '@/components/ui/Loader'
@@ -117,16 +118,7 @@ export default function LoyaltyPage() {
 
       <Card>
         <div className="flex items-center gap-4 mb-6">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary" size={20} />
-            <input
-              type="text"
-              placeholder="Search customers..."
-              value={searchTerm}
-              onChange={(e) => { setSearchTerm(e.target.value); handleSearch(e.target.value) }}
-              className="w-full pl-10 pr-4 py-2 rounded-xl border border-border dark:border-gray-600 bg-background-secondary dark:bg-background-secondary text-text-primary dark:text-text-primary focus:outline-none focus:ring-2 focus:ring-violet-500"
-            />
-          </div>
+          <SearchInput value={searchTerm} onChange={v => { setSearchTerm(v); handleSearch(v) }} placeholder="Search customers..." />
         </div>
 
         <div className="overflow-x-auto">

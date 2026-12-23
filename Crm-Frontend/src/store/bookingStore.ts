@@ -24,6 +24,8 @@ export interface BookingEntry {
   status: BookingStatus
   date?: string
   time?: string
+  /** Day the client made an advance booking (YYYY-MM-DD) */
+  bookedOn?: string
   notes?: string
   branchId: string
   createdAt: string
